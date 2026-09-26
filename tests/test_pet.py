@@ -56,6 +56,24 @@ class SimulationTests(unittest.TestCase):
         self.assertTrue(any(e["kind"] == "CARE_RECOVERY" for e in events))
         self.assertNotIn("hunger", p.calls)
 
+    def test_treat_resolves_hunger_call(self):
+        p = Pet.create(NOW)
+        p.hunger = 70
+        self.tick(p, 1)
+        events, _ = act(p, "treat", p.updated_at)
+        self.assertTrue(any(e["kind"] == "CARE_SUCCESS" and e["need"] == "hunger" for e in events))
+        self.assertNotIn("hunger", p.calls)
+
+    def test_passive_recovery_resolves_health_call(self):
+        p = Pet.create(NOW)
+        p.health = 50
+        p.hunger = 20
+        p.cleanliness = 90
+        p.calls["health"] = {"opened_at": NOW - HOUR, "deadline": NOW + HOUR, "missed": False}
+        events = self.tick(p, 1)
+        self.assertTrue(any(e["kind"] == "CARE_SUCCESS" and e["need"] == "health" for e in events))
+        self.assertNotIn("health", p.calls)
+
     def test_answer_attention_before_deadline(self):
         p = Pet.create(NOW)
         p.next_attention = NOW
@@ -193,6 +211,24 @@ class StorageTests(unittest.TestCase):
         self.assertIsNotNone(notice)
         _, _, _, duplicate = self.store.transact(NOW + 60, claim_notice=True)
         self.assertIsNone(duplicate)
+
+    def test_answered_call_is_not_notified_later(self):
+        p, *_ = self.store.transact(NOW)
+        p.hunger = 70
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE pets SET state=?", (json.dumps(p.to_dict()),))
+        p, _, _, _ = self.store.transact(NOW + 60, action="feed")
+        self.assertNotIn("hunger", p.calls)
+        _, _, _, notice = self.store.transact(NOW + 60, claim_notice=True)
+        self.assertIsNone(notice)
+
+    def test_offline_return_history_is_reverse_chronological(self):
+        start = NOW + 10 * HOUR + 55 * 60
+        self.store.transact(start)
+        _, history, _, _ = self.store.transact(start + 10 * HOUR)
+        timestamps = [event["at"] for event in history]
+        self.assertEqual(timestamps, sorted(timestamps, reverse=True))
+        self.assertEqual(history[0]["kind"], "RETURN")
 
     def test_mute_persists(self):
         self.store.transact(NOW, notifications=False)

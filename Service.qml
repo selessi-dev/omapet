@@ -8,8 +8,10 @@ Item {
     property var pet: null
     property string error: ""
     property string feedback: ""
+    property string database: ""
     readonly property bool busy: action.running
     readonly property string executable: decodeURIComponent(Qt.resolvedUrl("pet").toString().replace(/^file:\/\//, ""))
+    readonly property var commandPrefix: database ? [executable, "--db", database] : [executable]
 
     function accept(text) {
         try {
@@ -21,12 +23,12 @@ Item {
     }
     function care(command) {
         if (action.running) return
-        action.command = [root.executable, "--json"].concat(command)
+        action.command = root.commandPrefix.concat(["--json"], command)
         action.running = true
     }
     Process {
         id: stream
-        command: [root.executable, "stream"]
+        command: root.commandPrefix.concat(["stream"])
         running: true
         stdout: SplitParser { onRead: data => root.accept(data) }
         stderr: StdioCollector { onStreamFinished: if (text.trim()) root.error = text.trim() }

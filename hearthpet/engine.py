@@ -34,6 +34,17 @@ def answer(p, events, now, need):
               f"{p.name}'s {need} call was answered.", need)
 
 
+def resolve_satisfied_calls(p, events, now):
+    conditions = {
+        "hunger": p.hunger < 65,
+        "cleanliness": p.cleanliness > 30,
+        "health": p.health > 50,
+    }
+    for need, satisfied in conditions.items():
+        if satisfied:
+            answer(p, events, now, need)
+
+
 def go_to_sleep(p, events, at):
     if p.sleeping:
         return
@@ -59,7 +70,6 @@ def advance(p, now):
         for call in p.calls.values():
             call["deadline"] += gap
         p.next_attention += gap
-        event(events, now, "RETURN", f"{p.name} kept themself company while you were away.")
     while p.updated_at + STEP <= now:
         at = p.updated_at + STEP
         night = datetime.fromtimestamp(at).hour >= 23 or datetime.fromtimestamp(at).hour < 7
@@ -84,6 +94,7 @@ def advance(p, now):
         elif p.hunger < 65 and p.cleanliness > 40:
             p.health += 1 / 60
         clamp(p)
+        resolve_satisfied_calls(p, events, at)
         if not offline:
             if p.hunger >= 65:
                 open_call(p, events, at, "hunger", f"{p.name}'s tummy is rumbling.", HOUR)
@@ -106,6 +117,8 @@ def advance(p, now):
     if stage != p.stage:
         p.stage = stage
         event(events, now, "GROWTH", f"{p.name} is now a {stage}.")
+    if offline:
+        event(events, now, "RETURN", f"{p.name} kept themself company while you were away.")
     return events
 
 
@@ -169,6 +182,7 @@ def act(p, action, now):
         p.awake_until = now + 2 * HOUR
         p.sleeping = False
     clamp(p)
+    resolve_satisfied_calls(p, events, now)
     p.cooldowns[action] = now + {"treat": 1800, "medicine": 4 * HOUR, "play": 120, "pet": 60}.get(action, 10)
     p.reaction = {"feed": "eat", "treat": "eat", "pet": "happy", "play": "play", "clean": "happy"}.get(action, "idle")
     p.reaction_until = now + 12

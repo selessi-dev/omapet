@@ -66,14 +66,14 @@ class Store:
             # Notifications are coalesced and claimed transactionally, including when
             # a CLI action opened a call before the background stream observed it.
             if claim_notice and p.settings["notifications"] and now - p.last_notification >= 1800:
-                candidate = db.execute("""SELECT at,message FROM events WHERE pet_id=?
+                candidate = db.execute("""SELECT at,message,need FROM events WHERE pet_id=?
                     AND kind='NEED_OPENED' AND at>? AND at>=? ORDER BY at DESC,id DESC LIMIT 1""",
                     (p.id, p.last_notification, now - 120)).fetchone()
-                if candidate and not p.sleeping:
+                if candidate and candidate["need"] in p.calls and not p.sleeping:
                     notice = candidate["message"]
                     p.last_notification = now
             db.execute("INSERT INTO pets(id,state) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state",
                        (p.id, json.dumps(p.to_dict())))
             history = [dict(e) for e in db.execute(
-                "SELECT at,kind,message,need FROM events WHERE pet_id=? ORDER BY id DESC LIMIT 20", (p.id,))]
+                "SELECT at,kind,message,need FROM events WHERE pet_id=? ORDER BY at DESC,id DESC LIMIT 20", (p.id,))]
         return p, history, message, notice
