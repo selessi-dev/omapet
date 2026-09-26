@@ -102,8 +102,10 @@ file/save handling/prerequisites, backup restore/overwrite protection, and full 
   sleep/wake, wash, feed, treat, pet, and play actions, and the final manual
   sleep state had 75.7 energy with no open care calls. Ordinary hunger,
   happiness, energy, and cleanliness drift persisted without a premature care
-  call. Longer unattended timing and a naturally opened notification remain
-  pending; no balance values were changed.
+  call. A later native IPC wake persisted, returned the session to the awake
+  idle renderer, and was visible in a live screenshot. Longer unattended timing
+  and a naturally opened notification remain pending; no balance values were
+  changed.
 - While sleeping, the sprite's frame timer continued but every rendered frame
   was identical, making the live bar pet appear frozen. The renderer now applies
   a one-cell two-phase sleep bob every 1.05 seconds and retains the blob's normal
