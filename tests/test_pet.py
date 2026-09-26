@@ -1,0 +1,204 @@
+import concurrent.futures
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+import time
+import unittest
+
+from hearthpet.engine import advance, act, HOUR
+from hearthpet.model import Pet
+from hearthpet.presentation import snapshot, waybar
+from hearthpet.store import Store
+
+NOW = datetime(2026, 9, 25, 12, tzinfo=timezone.utc).timestamp()
+
+
+class SimulationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.old_tz = os.environ.get("TZ")
+        os.environ["TZ"] = "UTC"
+        time.tzset()
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.old_tz is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = cls.old_tz
+        time.tzset()
+
+    def tick(self, p, minutes):
+        events = []
+        for _ in range(minutes):
+            events += advance(p, p.updated_at + 60)
+        return events
+
+    def test_elapsed_not_number_of_polls(self):
+        a, b = Pet.create(NOW), Pet.create(NOW)
+        for seconds in range(1, 121):
+            advance(a, NOW + seconds)
+        advance(b, NOW + 120)
+        for key in ("hunger", "energy", "happiness", "updated_at"):
+            self.assertAlmostEqual(getattr(a, key), getattr(b, key))
+
+    def test_call_deadline_and_one_mistake_per_episode(self):
+        p = Pet.create(NOW)
+        p.hunger = 65
+        events = self.tick(p, 180)
+        hungry = [e for e in events if e["need"] == "hunger"]
+        self.assertEqual([e["kind"] for e in hungry], ["NEED_OPENED", "CARE_MISTAKE"])
+        self.assertEqual(hungry[1]["at"] - hungry[0]["at"], HOUR)
+        events, _ = act(p, "feed", p.updated_at)
+        self.assertTrue(any(e["kind"] == "CARE_RECOVERY" for e in events))
+        self.assertNotIn("hunger", p.calls)
+
+    def test_answer_attention_before_deadline(self):
+        p = Pet.create(NOW)
+        p.next_attention = NOW
+        self.tick(p, 1)
+        events, _ = act(p, "play", NOW + 120)
+        self.assertTrue(any(e["kind"] == "CARE_SUCCESS" and e["need"] == "attention" for e in events))
+        self.assertNotIn("attention", p.calls)
+
+    def test_vacation_capped_and_no_offline_mistakes(self):
+        p = Pet.create(NOW)
+        p.next_attention = NOW
+        self.tick(p, 1)
+        events = advance(p, NOW + 30 * 86400)
+        self.assertLess(p.hunger, 30)
+        self.assertGreater(p.health, 90)
+        self.assertFalse(any(e["kind"] == "CARE_MISTAKE" for e in events))
+        self.assertGreater(p.calls["attention"]["deadline"], NOW + 30 * 86400)
+        self.assertEqual(p.stage, "adult")
+
+    def test_clock_rollback_preserves_timestamp(self):
+        p = Pet.create(NOW)
+        original = p.to_dict()
+        self.assertEqual(advance(p, NOW - 86400), [])
+        self.assertEqual(p.to_dict(), original)
+
+    def test_sleep_recovers_energy_and_pauses_attention(self):
+        p = Pet.create(NOW)
+        p.energy = 30
+        p.next_attention = NOW
+        self.tick(p, 1)
+        act(p, "sleep", p.updated_at)
+        events = self.tick(p, 120)
+        self.assertGreater(p.energy, 50)
+        self.assertFalse(any(e["kind"] == "CARE_MISTAKE" for e in events))
+        _, message = act(p, "play", p.updated_at)
+        self.assertIn("asleep", message)
+
+    def test_night_sleep_and_morning_wake(self):
+        p = Pet.create(NOW + 11 * HOUR - 60)
+        self.tick(p, 1)
+        self.assertTrue(p.sleeping)
+        self.tick(p, 8 * 60)
+        self.assertFalse(p.sleeping)
+
+    def test_dirty_sleep_is_one_mistake(self):
+        p = Pet.create(NOW)
+        p.cleanliness = 20
+        events, _ = act(p, "sleep", NOW)
+        act(p, "wake", NOW + 11)
+        more, _ = act(p, "sleep", NOW + 22)
+        self.assertEqual(sum(e["kind"] == "CARE_MISTAKE" for e in events + more), 1)
+
+    def test_action_cooldown_and_recoverability(self):
+        p = Pet.create(NOW)
+        act(p, "pet", NOW)
+        affection = p.affection
+        act(p, "pet", NOW + 1)
+        self.assertEqual(p.affection, affection)
+        p.health = 20
+        act(p, "medicine", NOW)
+        self.assertEqual(p.health, 45)
+        p.hunger = 99
+        self.tick(p, 300)
+        self.assertGreaterEqual(p.health, 20)
+
+    def test_species_and_name_validation(self):
+        for kwargs in ({"species": "dragon"}, {"name": ""}, {"name": "x\ny"}):
+            with self.assertRaises(ValueError):
+                Pet.create(NOW, **kwargs)
+
+    def test_waybar_escapes_user_text(self):
+        p = Pet.create(NOW, "<Biscuit>")
+        self.assertIn("&lt;Biscuit&gt;", waybar(snapshot(p, [], NOW))["tooltip"])
+
+
+class StorageTests(unittest.TestCase):
+    def setUp(self):
+        old_tz = os.environ.get("TZ")
+        os.environ["TZ"] = "UTC"
+        time.tzset()
+        def restore_timezone():
+            if old_tz is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = old_tz
+            time.tzset()
+        self.addCleanup(restore_timezone)
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name) / "pet.sqlite3"
+        self.store = Store(self.path)
+
+    def test_roundtrip_and_restart_elapsed(self):
+        p, *_ = self.store.transact(NOW, name="Crumb")
+        other, history, *_ = Store(self.path).transact(NOW + 3600)
+        self.assertEqual(other.id, p.id)
+        self.assertEqual(other.name, "Crumb")
+        self.assertGreater(other.hunger, p.hunger)
+        self.assertTrue(any(e["kind"] == "BIRTH" for e in history))
+
+    def test_invalid_action_rolls_back(self):
+        self.store.transact(NOW)
+        with self.assertRaises(ValueError):
+            self.store.transact(NOW + 3600, action="unknown")
+        p, _, _, _ = self.store.transact(NOW)
+        self.assertEqual(p.updated_at, NOW)
+
+    def test_concurrent_clicks_share_cooldown(self):
+        self.store.transact(NOW)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(lambda _: Store(self.path).transact(NOW, action="pet"), range(16)))
+        p, history, *_ = self.store.transact(NOW)
+        self.assertEqual(p.affection, 17)
+        self.assertEqual(sum(e["kind"] == "ACTION" for e in history), 1)
+
+    def test_corrupt_save_is_never_replaced(self):
+        bad = Path(self.temp.name) / "broken.sqlite3"
+        bad.write_bytes(b"this is the only copy of my pet")
+        with self.assertRaises(sqlite3.DatabaseError):
+            Store(bad)
+        self.assertEqual(bad.read_bytes(), b"this is the only copy of my pet")
+
+    def test_newer_schema_rejected(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute("PRAGMA user_version=99")
+        with self.assertRaises(ValueError):
+            Store(self.path)
+
+    def test_notification_claimed_once(self):
+        p, *_ = self.store.transact(NOW)
+        p.hunger = 65
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE pets SET state=?", (json.dumps(p.to_dict()),))
+        _, _, _, notice = self.store.transact(NOW + 60, claim_notice=True)
+        self.assertIsNotNone(notice)
+        _, _, _, duplicate = self.store.transact(NOW + 60, claim_notice=True)
+        self.assertIsNone(duplicate)
+
+    def test_mute_persists(self):
+        self.store.transact(NOW, notifications=False)
+        p, *_ = Store(self.path).transact(NOW)
+        self.assertFalse(p.settings["notifications"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "local.hearth-pet",
+  "name": "Hearth Pet",
+  "version": "0.1.0",
+  "author": "Hearth contributors",
+  "description": "A persistent little creature, at home in your bar",
+  "kinds": ["service", "bar-widget"],
+  "entryPoints": {"service": "Service.qml", "barWidget": "BarWidget.qml"},
+  "barWidget": {
+    "displayName": "Hearth Pet", "category": "Fun", "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

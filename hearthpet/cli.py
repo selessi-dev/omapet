@@ -1,0 +1,51 @@
+"""All frontends use this command boundary; no shell interpolation."""
+import argparse
+import json
+import sqlite3
+import sys
+import time
+from .engine import ACTIONS
+from .notifications import send
+from .presentation import snapshot, waybar
+from .store import Store
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Hearth — a little creature living in your computer")
+    parser.add_argument("--db", help="Alternate SQLite save (useful for isolated development)")
+    parser.add_argument("--json", action="store_true", help="Machine-readable snapshot")
+    sub = parser.add_subparsers(dest="command", required=True)
+    for cmd in ("status", "history", "stream", "waybar", *ACTIONS):
+        sub.add_parser(cmd)
+    sub.add_parser("name").add_argument("name")
+    sub.add_parser("notifications").add_argument("enabled", choices=("on", "off"))
+    args = parser.parse_args()
+    try:
+        store = Store(args.db)
+        while True:
+            now = time.time()
+            p, history, message, notice = store.transact(
+                now, action=args.command if args.command in ACTIONS else None,
+                name=getattr(args, "name", None),
+                notifications=(args.enabled == "on") if hasattr(args, "enabled") else None,
+                claim_notice=args.command == "stream")
+            data = snapshot(p, history, now, message)
+            if args.command == "waybar":
+                print(json.dumps(waybar(data)), flush=True)
+            elif args.json or args.command == "stream":
+                print(json.dumps(data), flush=True)
+            elif args.command == "history":
+                for e in reversed(history):
+                    print(time.strftime("%b %d %H:%M", time.localtime(e["at"])), e["kind"], e["message"])
+            else:
+                print(f'{p.name} · {p.species} · {p.stage} · {data["age_days"]:g} days old\n{data["line"]}')
+            if args.command != "stream":
+                break
+            send(notice)
+            time.sleep(5)
+    except (OSError, ValueError, TypeError, sqlite3.DatabaseError) as exc:
+        print(f"Hearth could not load/save your pet: {exc}. The save has not been reset.", file=sys.stderr)
+        return 1
+    except (KeyboardInterrupt, BrokenPipeError):
+        return 0
+    return 0

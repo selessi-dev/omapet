@@ -1,0 +1,68 @@
+# Hearth Pet
+
+A persistent little creature living in the Omarchy desktop. Early v0.1 development
+checkpoint: the Python simulation and CLI work; the native QML UI is scaffolded
+but has **not been loaded or visually validated**. Nothing has been installed.
+
+## Try the working core
+
+Requires Python 3.10+ with SQLite (tested with system Python 3.14.7). No pip dependencies.
+
+```sh
+./pet status
+./pet name Biscuit
+./pet feed
+./pet pet
+./pet play
+./pet clean
+./pet sleep
+./pet wake
+./pet history
+./pet --json status
+./pet notifications off
+```
+
+Other actions: `treat`, `medicine`. The first command adopts Biscuit, a pocket blob.
+The default save is `$XDG_STATE_HOME/hearth-pet/pet.sqlite3`, falling back to
+`~/.local/state/hearth-pet/pet.sqlite3`. To experiment without creating your real pet:
+
+```sh
+./pet --db /tmp/hearth-sandbox.sqlite3 status
+```
+
+`./pet stream` emits one JSON snapshot every five seconds and handles optional
+`notify-send` notifications. Closing it does not lose the pet. `./pet waybar`
+produces a single Waybar custom-module JSON record; this is a text-face fallback,
+not a pixel sprite implementation for Waybar.
+
+```sh
+/usr/bin/python -m unittest discover -s tests -v
+```
+
+## Architecture
+
+- `hearthpet/model.py`, `species.json`: serializable identity, species definitions.
+- `hearthpet/engine.py`: deterministic elapsed-time simulation, actions, care episodes.
+- `hearthpet/store.py`: transactional SQLite persistence and notification claims.
+- `hearthpet/presentation.py`: versioned JSON view and Waybar adapter.
+- `hearthpet/notifications.py`: optional freedesktop notifications.
+- `hearthpet/cli.py`, `pet`: shared CLI/UI command boundary and background stream.
+- `Service.qml`: shell-owned stream process and command responses.
+- `BarWidget.qml`, `PetPanel.qml`, `PetSprite.qml`: native UI scaffolding.
+- `assets/Blob.js`: original code-native pixel placeholder, separate from simulation.
+
+The installed Omarchy 4.0.4-1 uses Quickshell, not Waybar. The user approved
+building for that native bar, with a basic Waybar compatibility adapter.
+The root `manifest.json` follows Omarchy's plugin contract. The project does not
+need a separate HTTP server, Python GUI toolkit, or systemd service. QML owns the
+stream lifecycle. CLI actions and the stream share serialized SQLite transactions.
+
+v0.1 uses Cozy rules. Needs update in one-minute steps; hunger rises while other
+needs fall. A gap over five minutes is considered offline: at most eight hours
+are simulated, at a quarter decay rate, with attention deadlines postponed and no
+offline care mistakes. Night sleep is 23:00–07:00 local time. Manual sleep lasts
+eight hours; waking overrides night sleep for two hours. Health has a recoverable
+floor of 20. Growth is age-based for now; branching evolution is deferred.
+
+For precise implementation status, known issues, and the next task, read
+[ROADMAP.md](ROADMAP.md). Architecture research is in [docs/research.md](docs/research.md).

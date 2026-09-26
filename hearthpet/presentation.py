@@ -1,0 +1,37 @@
+"""Small, stable JSON boundary for QML, CLI and future renderers."""
+import html
+
+
+def snapshot(p, history, now, message=None):
+    if p.sleeping:
+        mood, line = "sleep", "Curled up, dreaming of crumbs."
+    elif p.health <= 50:
+        mood, line = "sick", "Feeling a little wobbly. Some care would help."
+    elif now < p.reaction_until:
+        mood, line = p.reaction, "That was lovely."
+    elif p.hunger >= 65:
+        mood, line = "hungry", "A tiny tummy rumble."
+    elif p.cleanliness <= 30:
+        mood, line = "dirty", "Somehow covered in desktop dust."
+    elif "attention" in p.calls and not p.calls["attention"]["missed"]:
+        mood, line = "attention", "An imaginary ball lands beside your keyboard."
+    elif p.happiness < 35:
+        mood, line = "sad", "Could use a little company."
+    elif p.energy < 25:
+        mood, line = "sleepy", "Trying very hard to keep those eyes open."
+    else:
+        mood = "idle"
+        line = ["Investigating a suspicious pixel.", "Keeping you company.", "Carefully collecting imaginary crumbs.",
+                "Watching the cursor from a safe distance."][int(now // 180) % 4]
+    return {
+        "protocol": 1, "id": p.id, "name": p.name, "species": p.species,
+        "age_days": round(max(0, now - p.born_at) / 86400, 2), "stage": p.stage,
+        "mood": mood, "line": message or line, "sleeping": p.sleeping,
+        "needs": {k: round(getattr(p, k), 1) for k in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")},
+        "calls": list(p.calls), "history": history, "settings": p.settings,
+    }
+
+
+def waybar(data):
+    face = {"sleep": "·ᴗ· z", "hungry": "•﹏•", "sick": "×﹏×", "happy": "ᵔᴗᵔ"}.get(data["mood"], "•ᴗ•")
+    return {"text": face, "tooltip": html.escape(f'{data["name"]} — {data["line"]}'), "class": data["mood"], "alt": data["mood"]}
