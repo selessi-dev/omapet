@@ -28,7 +28,7 @@ Canvas {
         c.fillStyle = mood === "sick" ? "#aabd8b" : fur
         for (let y = 0; y < 16; y++) {
             for (let x = 0; x < 16; x++) {
-                if (Blob.body[y][x] === "#") c.fillRect(x, sleeping ? Math.floor(y * 0.65) + 4 : y, 1, 1)
+                if (Blob.body[y][x] === "#") c.fillRect(x, y, 1, 1)
             }
         }
         c.fillStyle = ink
