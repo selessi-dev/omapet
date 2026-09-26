@@ -23,7 +23,7 @@ Canvas {
         c.translate(Math.floor((width - 16 * scale) / 2), Math.floor((height - 16 * scale) / 2))
         c.scale(scale, scale)
         const sleeping = mood === "sleep"
-        const bob = !sleeping && frame % 4 < 2 ? -1 : 0
+        const bob = sleeping ? (frame % 6 < 3 ? 0 : 1) : (frame % 4 < 2 ? -1 : 0)
         c.translate(0, bob)
         c.fillStyle = mood === "sick" ? "#aabd8b" : fur
         for (let y = 0; y < 16; y++) {

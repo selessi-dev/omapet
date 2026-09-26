@@ -104,6 +104,10 @@ file/save handling/prerequisites, backup restore/overwrite protection, and full 
   happiness, energy, and cleanliness drift persisted without a premature care
   call. Longer unattended timing and a naturally opened notification remain
   pending; no balance values were changed.
+- While sleeping, the sprite's frame timer continued but every rendered frame
+  was identical, making the live bar pet appear frozen. The renderer now applies
+  a one-cell two-phase sleep bob every 1.05 seconds. It was reinstalled against
+  the isolated session; simulation state and care behavior are unchanged.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
