@@ -95,3 +95,8 @@ class Store:
             Path(temporary).unlink(missing_ok=True)
             raise
         return destination
+
+    def history(self, pet_id):
+        with self.connect() as db:
+            return [dict(event) for event in db.execute(
+                "SELECT at,kind,message,need FROM events WHERE pet_id=? ORDER BY at DESC,id DESC", (pet_id,))]

@@ -255,6 +255,15 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)["backup"], str(backup))
         self.assertTrue(backup.is_file())
 
+    def test_cli_history_includes_events_beyond_popup_limit(self):
+        pet, *_ = self.store.transact(NOW)
+        for minute in range(1, 22):
+            self.store.transact(NOW + minute * 61, action="pet")
+        self.assertGreater(len(self.store.history(pet.id)), 20)
+        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "history"],
+                                text=True, capture_output=True, check=True)
+        self.assertGreater(len(result.stdout.splitlines()), 20)
+
 
 class InstallerTests(unittest.TestCase):
     def test_install_requires_omarchy_before_creating_files(self):

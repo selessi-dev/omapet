@@ -23,7 +23,8 @@ Requires Python 3.10+ with SQLite (tested with system Python 3.14.7). No pip dep
 ./pet backup /path/to/pet-backup.sqlite3
 ```
 
-Other actions: `treat`, `medicine`. The first command adopts Biscuit, a pocket blob.
+Other actions: `treat`, `medicine`. `history` prints the full care journal; the
+popup keeps its recent-memory view short. The first command adopts Biscuit, a pocket blob.
 The default save is `$XDG_STATE_HOME/hearth-pet/pet.sqlite3`, falling back to
 `~/.local/state/hearth-pet/pet.sqlite3`. To experiment without creating your real pet:
 

@@ -46,11 +46,10 @@ exists.
   or automation.
 - Waybar single-record text-face JSON adapter, escaped tooltip text.
 
-26 unit/integration tests pass, including concurrent commands, rollback, corrupt
+27 unit/integration tests pass, including concurrent commands, rollback, corrupt
 saves, newer schema rejection, offline cap, midnight sleep, missed-call deduplication,
-notification claims, recovery thresholds, offline history ordering, and installer
-file/save handling/prerequisites, and backup restore/overwrite protection. Real notification
-delivery has NOT been exercised.
+notification claims/delivery, recovery thresholds, offline history ordering, installer
+file/save handling/prerequisites, backup restore/overwrite protection, and full CLI history.
 
 ## Runtime-verified in an isolated test harness
 
@@ -76,6 +75,8 @@ delivery has NOT been exercised.
 - The installed plugin created and reopened an isolated SQLite backup.
 - Waybar remains a documented CLI compatibility adapter; no configuration is
   shipped because the supported target is Omarchy's native Quickshell bar.
+- A real low-urgency notification for an isolated attention call was displayed
+  through the installed desktop notification daemon.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
@@ -86,11 +87,9 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 ## Known gaps / edge cases to fix
 
 - No packaged dependency metadata.
-- CLI `history` only exposes the latest 20 events despite retaining all in SQLite.
 - Five-minute-gap detection is an offline heuristic, **not AFK detection**. A running
   stream still accrues ordinary care needs while the user is AFK. Hyprland/idle
   integration is scheduled for v0.3; do not claim otherwise.
-- No backup/export command; SQLite protects transactions but not disk loss.
 - Cozy-only; personality field is placeholder metadata with no behavioral effect yet.
 - Growth is age-based; history-influenced evolution is not implemented.
 - Placeholder species/art only. No thirst, inventory, toys, training, roaming, or death.
@@ -101,13 +100,15 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 **Prepare the v0.1 release boundary without broadening into v0.2.**
 
 1. Read `AGENTS.md`, this roadmap, and inspect the current installer/README.
-2. Add a concise `--help`/requirements check to `hearth-install` so missing
-   Omarchy or Python dependencies fail visibly before filesystem changes. Add
-   regression coverage without modifying a user config.
-3. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
-   and use only `/tmp` saves for any live verification.
-4. Update this roadmap and commit the release-hardening checkpoint. Do not start
-   v0.2 mechanics, idle integration, or personality behavior.
+2. Identify whether Omarchy's plugin manifest supports dependency metadata without
+   inventing fields. If it does, add only the supported runtime requirements; if it
+   does not, document the checked requirements in the README instead.
+3. Do a short intentional playtest on an isolated save across sleep, hunger,
+   attention, hygiene, and health. Record concrete balance observations rather
+   than changing values speculatively.
+4. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
+   and update this roadmap. Do not start v0.2 mechanics, idle integration, or
+   personality behavior.
 
 The user approved targeting the installed native bar instead of adding Waybar.
 Do not ask them to repeat that decision. No need to broaden into v0.2 yet.

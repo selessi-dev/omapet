@@ -38,6 +38,8 @@ def main():
                 notifications=(args.enabled == "on") if hasattr(args, "enabled") else None,
                 claim_notice=args.command == "stream")
             data = snapshot(p, history, now, message)
+            if args.command == "history":
+                history = store.history(p.id)
             if args.command == "waybar":
                 print(json.dumps(waybar(data)), flush=True)
             elif args.json or args.command == "stream":
