@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import tempfile
 import time
 import unittest
@@ -234,6 +235,80 @@ class StorageTests(unittest.TestCase):
         self.store.transact(NOW, notifications=False)
         p, *_ = Store(self.path).transact(NOW)
         self.assertFalse(p.settings["notifications"])
+
+    def test_backup_is_restorable_and_never_overwrites(self):
+        original, *_ = self.store.transact(NOW, name="Crumb")
+        backup = Path(self.temp.name) / "crumb.sqlite3"
+        self.assertEqual(self.store.backup(backup), backup)
+        restored, history, *_ = Store(backup).transact(NOW)
+        self.assertEqual(restored.id, original.id)
+        self.assertTrue(any(event["kind"] == "BIRTH" for event in history))
+        with self.assertRaises(FileExistsError):
+            self.store.backup(backup)
+
+    def test_backup_cli_reports_destination(self):
+        self.store.transact(NOW)
+        backup = Path(self.temp.name) / "pet-backup.sqlite3"
+        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path),
+                                 "--json", "backup", str(backup)], text=True, capture_output=True,
+                                check=True)
+        self.assertEqual(json.loads(result.stdout)["backup"], str(backup))
+        self.assertTrue(backup.is_file())
+
+
+class InstallerTests(unittest.TestCase):
+    def test_install_requires_omarchy_before_creating_files(self):
+        project = Path(__file__).parent.parent
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "config"),
+                                "PATH": "/nonexistent"}
+            result = subprocess.run(["/bin/bash", project / "hearth-install", "install"], env=env,
+                                    text=True, capture_output=True)
+            self.assertEqual(result.returncode, 127)
+            self.assertIn("requires the Omarchy", result.stderr)
+            self.assertFalse((home / "config/omarchy/plugins/local.hearth-pet").exists())
+
+    def test_install_and_uninstall_are_self_contained_and_preserve_save(self):
+        project = Path(__file__).parent.parent
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            bin_dir = home / "bin"
+            bin_dir.mkdir()
+            commands = home / "commands"
+            fake_omarchy = bin_dir / "omarchy"
+            fake_omarchy.write_text("""#!/usr/bin/env bash
+printf '%s\\n' \"$*\" >> \"$HOME/commands\"
+if [[ \"$1 $2\" == \"plugin remove\" ]]; then
+    rm -rf \"${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/local.hearth-pet\"
+fi
+""")
+            fake_omarchy.chmod(0o755)
+            shell_config = home / "config/omarchy/shell.json"
+            shell_config.parent.mkdir(parents=True)
+            shell_config.write_text('{"bar": {}}')
+            database = home / "pet.sqlite3"
+            env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "config"),
+                                "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            result = subprocess.run([project / "hearth-install", "install", "--db", str(database)],
+                                    env=env, text=True, capture_output=True, check=True)
+            self.assertIn("Installed local.hearth-pet", result.stdout)
+            plugin = home / "config/omarchy/plugins/local.hearth-pet"
+            self.assertTrue((plugin / "hearthpet/engine.py").is_file())
+            self.assertTrue((plugin / "assets/Blob.js").is_file())
+            self.assertFalse((plugin / "hearthpet/__pycache__").exists())
+            self.assertNotIn(str(project), (plugin / "Service.qml").read_text())
+            subprocess.run([plugin / "pet", "--db", str(database), "status"], env=env,
+                           stdout=subprocess.DEVNULL, check=True)
+            self.assertTrue(database.is_file())
+            self.assertTrue(list(shell_config.parent.glob("shell.json.hearth-pet.bak.*")))
+            subprocess.run([project / "hearth-install", "uninstall"], env=env,
+                           stdout=subprocess.DEVNULL, check=True)
+            self.assertFalse(plugin.exists())
+            self.assertTrue(database.is_file())
+            self.assertIn("plugin validate", commands.read_text())
+            self.assertIn("plugin enable", commands.read_text())
+            self.assertIn("plugin remove", commands.read_text())
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import tempfile
 from .engine import act, advance
 from .model import Pet
 
@@ -77,3 +78,20 @@ class Store:
             history = [dict(e) for e in db.execute(
                 "SELECT at,kind,message,need FROM events WHERE pet_id=? ORDER BY at DESC,id DESC LIMIT 20", (p.id,))]
         return p, history, message, notice
+
+    def backup(self, destination):
+        destination = Path(destination)
+        if destination.exists():
+            raise FileExistsError(f"Backup already exists: {destination}")
+        if not destination.parent.is_dir():
+            raise ValueError(f"Backup directory does not exist: {destination.parent}")
+        fd, temporary = tempfile.mkstemp(prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent)
+        os.close(fd)
+        try:
+            with self.connect() as source, sqlite3.connect(temporary) as target:
+                source.backup(target)
+            Path(temporary).replace(destination)
+        except BaseException:
+            Path(temporary).unlink(missing_ok=True)
+            raise
+        return destination

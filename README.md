@@ -2,7 +2,7 @@
 
 A persistent little creature living in the Omarchy desktop. Early v0.1 development
 checkpoint: the Python simulation and CLI work; the native QML UI is scaffolded
-but has **not been loaded or visually validated**. Nothing has been installed.
+and has passed an isolated live-shell smoke test. It is not yet a finished v0.1.
 
 ## Try the working core
 
@@ -20,6 +20,7 @@ Requires Python 3.10+ with SQLite (tested with system Python 3.14.7). No pip dep
 ./pet history
 ./pet --json status
 ./pet notifications off
+./pet backup /path/to/pet-backup.sqlite3
 ```
 
 Other actions: `treat`, `medicine`. The first command adopts Biscuit, a pocket blob.
@@ -35,9 +36,34 @@ The default save is `$XDG_STATE_HOME/hearth-pet/pet.sqlite3`, falling back to
 produces a single Waybar custom-module JSON record; this is a text-face fallback,
 not a pixel sprite implementation for Waybar.
 
+No Waybar configuration is shipped: this project targets Omarchy's native
+Quickshell bar, and the installer never edits Waybar. The `waybar` command is
+available if a user chooses to wire the compatibility adapter into their own setup.
+
+`backup` makes an atomic SQLite copy at a new, explicit destination. It refuses
+to overwrite an existing file, and the original save is never modified.
+
 ```sh
 /usr/bin/python -m unittest discover -s tests -v
 ```
+
+## Local plugin install
+
+Install a self-contained user plugin with Omarchy's supported plugin commands:
+
+```sh
+./hearth-install install
+```
+
+The installer refuses to overwrite an existing `local.hearth-pet` plugin unless
+given `--replace`, and backs up `shell.json` before changing the bar layout. For
+an isolated desktop test, pass `--db /tmp/hearth-pet-test.sqlite3`. Remove the
+plugin with `./hearth-install uninstall`; this never deletes the SQLite pet save.
+
+The installed service also exposes a narrow native action hook for Omarchy
+hotkeys or automation: `omarchy-shell hearth-pet care pet`. Supported actions
+are the same care actions shown in the popup. Notification state can be changed
+with `omarchy-shell hearth-pet notifications false`.
 
 ## Architecture
 

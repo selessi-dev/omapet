@@ -19,9 +19,17 @@ def main():
         sub.add_parser(cmd)
     sub.add_parser("name").add_argument("name")
     sub.add_parser("notifications").add_argument("enabled", choices=("on", "off"))
+    sub.add_parser("backup").add_argument("destination")
     args = parser.parse_args()
     try:
         store = Store(args.db)
+        if args.command == "backup":
+            destination = store.backup(args.destination)
+            if args.json:
+                print(json.dumps({"backup": str(destination)}))
+            else:
+                print(f"Backup saved to {destination}")
+            return 0
         while True:
             now = time.time()
             p, history, message, notice = store.transact(

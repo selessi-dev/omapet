@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Install only user-owned files; Omarchy owns layout changes through its CLI.
+set -euo pipefail
+
+plugin_id="local.hearth-pet"
+script_dir="${BASH_SOURCE[0]%/*}"
+[[ "$script_dir" == "${BASH_SOURCE[0]}" ]] && script_dir="."
+root_dir="$(cd -- "$script_dir" && pwd -P)"
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+plugin_dir="$config_home/omarchy/plugins/$plugin_id"
+shell_config="$config_home/omarchy/shell.json"
+
+usage() {
+    printf '%s\n' "Usage: $0 install [--replace] [--db PATH] | uninstall"
+}
+
+require_omarchy() {
+    command -v omarchy >/dev/null || {
+        printf '%s\n' "Hearth requires the Omarchy command-line tools." >&2
+        return 127
+    }
+}
+
+backup_layout() {
+    if [[ -f "$shell_config" ]]; then
+        cp -- "$shell_config" "$shell_config.hearth-pet.bak.$(date +%Y%m%d%H%M%S)"
+    fi
+}
+
+install_plugin() {
+    local replace=false database=""
+    while (($#)); do
+        case "$1" in
+            --replace) replace=true ;;
+            --db)
+                shift
+                [[ $# -gt 0 && -n "$1" ]] || { usage >&2; return 2; }
+                database="$1"
+                ;;
+            *) usage >&2; return 2 ;;
+        esac
+        shift
+    done
+
+    require_omarchy
+    [[ -x /usr/bin/python ]] || {
+        printf '%s\n' "Hearth requires /usr/bin/python." >&2
+        return 127
+    }
+
+    if [[ -e "$plugin_dir" ]]; then
+        if ! "$replace"; then
+            printf '%s\n' "Refusing to overwrite $plugin_dir; use --replace." >&2
+            return 1
+        fi
+        backup_layout
+        omarchy plugin remove "$plugin_id" --yes
+    fi
+
+    install -d -- "$plugin_dir"
+    cp -- "$root_dir/manifest.json" "$root_dir/Service.qml" "$root_dir/BarWidget.qml" \
+        "$root_dir/PetPanel.qml" "$root_dir/PetSprite.qml" "$root_dir/pet" "$plugin_dir/"
+    install -d -- "$plugin_dir/assets" "$plugin_dir/hearthpet"
+    cp -- "$root_dir/assets/Blob.js" "$plugin_dir/assets/"
+    cp -- "$root_dir/hearthpet/__init__.py" "$root_dir/hearthpet/cli.py" \
+        "$root_dir/hearthpet/engine.py" "$root_dir/hearthpet/model.py" \
+        "$root_dir/hearthpet/notifications.py" "$root_dir/hearthpet/presentation.py" \
+        "$root_dir/hearthpet/species.json" "$root_dir/hearthpet/store.py" "$plugin_dir/hearthpet/"
+    chmod 755 "$plugin_dir/pet"
+
+    if [[ -n "$database" ]]; then
+        [[ "$database" != *$'\n'* && "$database" != *'"'* && "$database" != *'&'* && "$database" != *'|'* ]] || {
+            printf '%s\n' "--db path contains unsupported characters." >&2
+            return 2
+        }
+        sed -i "s|property string database: \"\"|property string database: \"$database\"|" "$plugin_dir/Service.qml"
+    fi
+
+    omarchy plugin validate "$plugin_dir"
+    backup_layout
+    omarchy plugin enable "$plugin_id" --section right
+    printf '%s\n' "Installed $plugin_id. Removing it never deletes your pet save."
+}
+
+uninstall_plugin() {
+    require_omarchy
+    [[ -e "$plugin_dir" ]] || { printf '%s\n' "$plugin_id is not installed."; return; }
+    backup_layout
+    omarchy plugin remove "$plugin_id" --yes
+    printf '%s\n' "Removed $plugin_id. Your pet save was preserved."
+}
+
+case "${1:-}" in
+    install) shift; install_plugin "$@" ;;
+    uninstall) shift; (($# == 0)) || { usage >&2; exit 2; }; uninstall_plugin ;;
+    --help|-h) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

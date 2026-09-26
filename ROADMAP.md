@@ -2,17 +2,18 @@
 
 ## Current state
 
-**v0.1 is not complete.** Working, tested simulation/CLI foundation plus a live,
-isolated native UI smoke test. Production installation and interaction validation
-remain unfinished.
+**v0.1 is not complete.** The core simulation, backup path, self-contained
+plugin, and native interactions are validated. Release packaging and real
+playtesting remain.
 Project: `/home/dante/Work/hearth-pet`. Working name: Hearth Pet.
 Plugin ID: `local.hearth-pet` (choose a publishing namespace before release).
 
-`local.hearth-pet` is enabled as a temporary user-plugin test harness. It imports
-the worktree QML and stores its pet at `/tmp/hearth-pet-omarchy-test.sqlite3`, not
-the normal save path. It may be disabled/removed with `omarchy plugin disable` /
-`omarchy plugin remove`; the project has no production installer yet. No real pet
-save has been created by development tests. No git remote or public release exists.
+`local.hearth-pet` is enabled as a self-contained user plugin installed from the
+worktree with `./hearth-install install --replace --db /tmp/hearth-pet-omarchy-test.sqlite3`.
+It stores its pet at that `/tmp` path, not the normal save path. The installer
+backs up the bar layout before changes and its uninstall path preserves saves. No
+real pet save has been created by development tests. No git remote or public release
+exists.
 
 ## Implemented and tested
 
@@ -33,28 +34,48 @@ save has been created by development tests. No git remote or public release exis
   thresholds, including treat and passive health recovery.
 - Notification claims only select calls that remain open.
 - Care history is timestamp-ordered; offline RETURN follows elapsed-time events.
+- `hearth-install` installs only the required plugin files, validates through
+  Omarchy, checks prerequisites before filesystem changes, backs up layout
+  changes, and uninstalls without deleting saves.
+- `backup DESTINATION` creates an atomic SQLite copy, refuses overwrite, and
+  leaves the live save untouched.
+- Stream and action errors are separate so a stream snapshot cannot erase failed
+  action feedback.
+- The native `hearth-pet` IPC target invokes the same QML action process used by
+  popup controls; it supports care actions and notification toggling for hotkeys
+  or automation.
 - Waybar single-record text-face JSON adapter, escaped tooltip text.
 
-22 unit/integration tests pass, including concurrent commands, rollback, corrupt
+26 unit/integration tests pass, including concurrent commands, rollback, corrupt
 saves, newer schema rejection, offline cap, midnight sleep, missed-call deduplication,
-notification claims, recovery thresholds, and offline history ordering. Real
-notification delivery has NOT been exercised.
+notification claims, recovery thresholds, offline history ordering, and installer
+file/save handling/prerequisites, and backup restore/overwrite protection. Real notification
+delivery has NOT been exercised.
 
 ## Runtime-verified in an isolated test harness
 
 - The manifest validates with `omarchy plugin validate` against installed Omarchy.
-- Service started in the live Omarchy shell and created only the `/tmp` test save.
+- The self-contained plugin replaced the source-linked harness and started in the
+  live Omarchy shell with only the `/tmp` test save.
 - `bar.shell.serviceFor("local.hearth-pet")` supplied data to the bar and popup.
 - Sprite, themed popup, and controls rendered in a screenshot; popup summon worked.
 - Shell logs after loading contain no Hearth QML/runtime errors.
 - CLI wake/feed actions persisted to the isolated database and the stream reflected them.
-
-## Written but not fully runtime-verified
-
-- Omarchy service + bar-widget manifest.
-- Shell-owned Python stream with retry and QML action process.
-- QML action-process clicks, right-click petting, mute toggle, and outside-click dismissal.
-- Service restart with the production self-contained plugin package.
+- `omarchy restart shell` restarted the shell with one service and preserved the
+  isolated pet state.
+- Native IPC drove the QML process for wake, treat, pet, and quiet mode. The
+  resulting action history and notification setting persisted in the isolated save.
+- The installed plugin was actually uninstalled and reinstalled; its `/tmp` save
+  survived removal intact.
+- Treat was clicked in the live popup; its action persisted and feedback remained
+  visible after a stream update. Sprite petting, quiet mode, bar right-click
+  petting, and outside-click popup dismissal were likewise exercised with a
+  temporary Wayland virtual pointer on the one active monitor.
+- A deliberately non-executable action command showed a durable error through a
+  stream update; a subsequent valid action cleared it.
+- The installed plugin created and reopened an isolated SQLite backup.
+- Waybar remains a documented CLI compatibility adapter; no configuration is
+  shipped because the supported target is Omarchy's native Quickshell bar.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
@@ -64,9 +85,7 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 
 ## Known gaps / edge cases to fix
 
-- No install/uninstall helper, packaged dependency metadata, or Waybar config example.
-- UI command errors and stream errors share one error string; a subsequent stream
-  snapshot can clear an action error too quickly. Verify and make feedback durable.
+- No packaged dependency metadata.
 - CLI `history` only exposes the latest 20 events despite retaining all in SQLite.
 - Five-minute-gap detection is an offline heuristic, **not AFK detection**. A running
   stream still accrues ordinary care needs while the user is AFK. Hyprland/idle
@@ -79,21 +98,16 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 
 ## EXACT NEXT TASK
 
-**Turn the source-linked live test into a self-contained, reversible local install
-and complete UI interaction validation.**
+**Prepare the v0.1 release boundary without broadening into v0.2.**
 
-1. Read `AGENTS.md`, this roadmap, and the Omarchy `plugins.md` skill guide.
-2. Add a minimal, self-contained install/uninstall helper that copies the complete
-   plugin to `~/.config/omarchy/plugins/local.hearth-pet`, backs up shell layout
-   before enabling, and never deletes the SQLite save on uninstall. Do not modify
-   `/usr/share/omarchy` or overwrite an existing plugin without an explicit option.
-3. Use it first with an isolated save, then validate the packaged plugin and remove
-   the current source-linked test harness.
-4. Exercise actual QML action processes, quiet mode, right-click petting,
-   outside-click dismissal, restart persistence, and one service across monitors.
-   Keep command errors separate from stream errors so action feedback persists.
-5. Capture/review the final sprite and popup, update this roadmap, run
-   `/usr/bin/python -m unittest discover -s tests -v`, and commit the milestone.
+1. Read `AGENTS.md`, this roadmap, and inspect the current installer/README.
+2. Add a concise `--help`/requirements check to `hearth-install` so missing
+   Omarchy or Python dependencies fail visibly before filesystem changes. Add
+   regression coverage without modifying a user config.
+3. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
+   and use only `/tmp` saves for any live verification.
+4. Update this roadmap and commit the release-hardening checkpoint. Do not start
+   v0.2 mechanics, idle integration, or personality behavior.
 
 The user approved targeting the installed native bar instead of adding Waybar.
 Do not ask them to repeat that decision. No need to broaden into v0.2 yet.
