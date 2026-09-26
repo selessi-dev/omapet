@@ -9,7 +9,7 @@ Project: `/home/dante/Work/hearth-pet`. Working name: Hearth Pet.
 Plugin ID: `local.hearth-pet` (choose a publishing namespace before release).
 
 `local.hearth-pet` is enabled as a self-contained user plugin installed from the
-worktree with `./hearth-install install --replace --db /tmp/hearth-pet-omarchy-test.sqlite3`.
+worktree with `./hearth-install install --replace --db /tmp/hearth-pet-session-playtest.sqlite3`.
 It stores its pet at that `/tmp` path, not the normal save path. The installer
 backs up the bar layout before changes and its uninstall path preserves saves. No
 real pet save has been created by development tests. No git remote or public release
@@ -96,6 +96,11 @@ file/save handling/prerequisites, backup restore/overwrite protection, and full 
   now requests a plugin rescan before enabling and restarts the shell after a
   replacement. Unit coverage verifies both commands; live reinstallation used
   the intended isolated database. Removal preserved that save.
+- A fresh normal-session observation is underway at
+  `/tmp/hearth-pet-session-playtest.sqlite3`. Its native stream remained alive
+  through the first two minutes, persisting ordinary hunger, happiness, energy,
+  and cleanliness drift without opening a premature care call. Longer timing,
+  sleep, care-call, notification, and UI observations remain pending.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
