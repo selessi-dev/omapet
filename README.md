@@ -1,8 +1,8 @@
 # Hearth Pet
 
 A persistent little creature living in the Omarchy desktop. Early v0.1 development
-checkpoint: the Python simulation and CLI work; the native QML UI is scaffolded
-and has passed an isolated live-shell smoke test. It is not yet a finished v0.1.
+checkpoint: the Python simulation, CLI, and native QML UI have passed isolated
+live-shell interaction tests. It is not yet a finished v0.1 release.
 
 ## Try the working core
 
@@ -84,7 +84,7 @@ with `omarchy-shell hearth-pet notifications false`.
 - `hearthpet/notifications.py`: optional freedesktop notifications.
 - `hearthpet/cli.py`, `pet`: shared CLI/UI command boundary and background stream.
 - `Service.qml`: shell-owned stream process and command responses.
-- `BarWidget.qml`, `PetPanel.qml`, `PetSprite.qml`: native UI scaffolding.
+- `BarWidget.qml`, `PetPanel.qml`, `PetSprite.qml`: native UI.
 - `assets/Blob.js`: original code-native pixel placeholder, separate from simulation.
 
 The installed Omarchy 4.0.4-1 uses Quickshell, not Waybar. The user approved
