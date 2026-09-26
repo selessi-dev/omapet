@@ -278,6 +278,23 @@ class InstallerTests(unittest.TestCase):
             self.assertIn("requires the Omarchy", result.stderr)
             self.assertFalse((home / "config/omarchy/plugins/local.hearth-pet").exists())
 
+    def test_install_rejects_unsafe_database_before_creating_files(self):
+        project = Path(__file__).parent.parent
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            bin_dir = home / "bin"
+            bin_dir.mkdir()
+            fake_omarchy = bin_dir / "omarchy"
+            fake_omarchy.write_text("#!/usr/bin/env bash\n")
+            fake_omarchy.chmod(0o755)
+            env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "config"),
+                                "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            result = subprocess.run([project / "hearth-install", "install", "--db", "bad|save.sqlite"],
+                                    env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("unsupported characters", result.stderr)
+            self.assertFalse((home / "config/omarchy/plugins/local.hearth-pet").exists())
+
     def test_install_and_uninstall_are_self_contained_and_preserve_save(self):
         project = Path(__file__).parent.parent
         with tempfile.TemporaryDirectory() as temp:

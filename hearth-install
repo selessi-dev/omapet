@@ -42,6 +42,11 @@ install_plugin() {
         shift
     done
 
+    if [[ -n "$database" && ( "$database" == *$'\n'* || "$database" == *'"'* || "$database" == *'&'* || "$database" == *'|'* || "$database" == *'\'* ) ]]; then
+        printf '%s\n' "--db path contains unsupported characters." >&2
+        return 2
+    fi
+
     require_omarchy
     [[ -x /usr/bin/python ]] || {
         printf '%s\n' "Hearth requires /usr/bin/python." >&2
@@ -70,10 +75,6 @@ install_plugin() {
     chmod 755 "$plugin_dir/pet"
 
     if [[ -n "$database" ]]; then
-        [[ "$database" != *$'\n'* && "$database" != *'"'* && "$database" != *'&'* && "$database" != *'|'* ]] || {
-            printf '%s\n' "--db path contains unsupported characters." >&2
-            return 2
-        }
         sed -i "s|property string database: \"\"|property string database: \"$database\"|" "$plugin_dir/Service.qml"
     fi
 

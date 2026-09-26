@@ -36,7 +36,8 @@ exists.
 - Care history is timestamp-ordered; offline RETURN follows elapsed-time events.
 - `hearth-install` installs only the required plugin files, validates through
   Omarchy, checks prerequisites before filesystem changes, backs up layout
-  changes, and uninstalls without deleting saves.
+  changes, rejects unsafe `--db` paths before filesystem changes, and uninstalls
+  without deleting saves.
 - `backup DESTINATION` creates an atomic SQLite copy, refuses overwrite, and
   leaves the live save untouched.
 - Stream and action errors are separate so a stream snapshot cannot erase failed
@@ -46,10 +47,11 @@ exists.
   or automation.
 - Waybar single-record text-face JSON adapter, escaped tooltip text.
 
-27 unit/integration tests pass, including concurrent commands, rollback, corrupt
+28 unit/integration tests pass, including concurrent commands, rollback, corrupt
 saves, newer schema rejection, offline cap, midnight sleep, missed-call deduplication,
 notification claims/delivery, recovery thresholds, offline history ordering, installer
-file/save handling/prerequisites, backup restore/overwrite protection, and full CLI history.
+file/save handling/prerequisites/unsafe paths, backup restore/overwrite protection,
+and full CLI history.
 
 ## Runtime-verified in an isolated test harness
 
@@ -96,6 +98,9 @@ file/save handling/prerequisites, backup restore/overwrite protection, and full 
   now requests a plugin rescan before enabling and restarts the shell after a
   replacement. Unit coverage verifies both commands; live reinstallation used
   the intended isolated database. Removal preserved that save.
+- The installer now rejects unsafe `--db` values before it can remove or copy a
+  plugin. A regression test verifies the failed command leaves no plugin files;
+  the live isolated replacement install still succeeds with its normal path.
 - A fresh normal-session observation is underway at
   `/tmp/hearth-pet-session-playtest.sqlite3`. Its native stream remained alive
   through the first active ten-minute stretch. Its history recorded manual
