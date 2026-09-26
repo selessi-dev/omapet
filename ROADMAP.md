@@ -3,8 +3,8 @@
 ## Current state
 
 **v0.1 is not complete.** The core simulation, backup path, self-contained
-plugin, and native interactions are validated. Release packaging and real
-playtesting remain.
+plugin, native interactions, and isolated care-cycle playtest are validated.
+Release packaging and broader real-world playtesting remain.
 Project: `/home/dante/Work/hearth-pet`. Working name: Hearth Pet.
 Plugin ID: `local.hearth-pet` (choose a publishing namespace before release).
 
@@ -77,6 +77,15 @@ file/save handling/prerequisites, backup restore/overwrite protection, and full 
   shipped because the supported target is Omarchy's native Quickshell bar.
 - A real low-urgency notification for an isolated attention call was displayed
   through the installed desktop notification daemon.
+- Omarchy 4.0.4-1's manifest validator and `PluginRegistry.qml` were inspected.
+  Schema v1 validates core plugin fields but has no dependency declaration or
+  resolution semantics, so requirements are documented and installer-checked
+  instead of adding invented manifest fields.
+- A deterministic isolated care-cycle playtest at daytime exercised sleep,
+  hunger, attention, hygiene, and health. Two hours of sleep raised energy from
+  30 to 58; feed, pet, clean, and medicine each closed their relevant call.
+  Medicine also resolved health while simultaneous hunger and hygiene calls
+  remained open, as expected. No balance values were changed from this one pass.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
@@ -100,12 +109,11 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 **Prepare the v0.1 release boundary without broadening into v0.2.**
 
 1. Read `AGENTS.md`, this roadmap, and inspect the current installer/README.
-2. Identify whether Omarchy's plugin manifest supports dependency metadata without
-   inventing fields. If it does, add only the supported runtime requirements; if it
-   does not, document the checked requirements in the README instead.
-3. Do a short intentional playtest on an isolated save across sleep, hunger,
-   attention, hygiene, and health. Record concrete balance observations rather
-   than changing values speculatively.
+2. Do a short live native-bar playtest on an isolated save across the same five
+   care paths. Record only concrete UI or balance observations; do not
+   speculative-tune values.
+3. Verify installation/removal once more with the isolated save and confirm the
+   README remains accurate for the user-owned plugin path.
 4. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
    and update this roadmap. Do not start v0.2 mechanics, idle integration, or
    personality behavior.

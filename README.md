@@ -61,6 +61,13 @@ given `--replace`, and backs up `shell.json` before changing the bar layout. For
 an isolated desktop test, pass `--db /tmp/hearth-pet-test.sqlite3`. Remove the
 plugin with `./hearth-install uninstall`; this never deletes the SQLite pet save.
 
+The local plugin installer requires Omarchy's `omarchy` command and
+`/usr/bin/python` with the standard-library `sqlite3` module. It was validated
+against Omarchy 4.0.4-1. `notify-send` is optional: without it, care state still
+persists but desktop notifications are skipped. Omarchy's manifest schema v1 has
+no dependency declaration or resolver, so these requirements are checked by the
+installer and documented here rather than added as unsupported manifest fields.
+
 The installed service also exposes a narrow native action hook for Omarchy
 hotkeys or automation: `omarchy-shell hearth-pet care pet`. Supported actions
 are the same care actions shown in the popup. Notification state can be changed
