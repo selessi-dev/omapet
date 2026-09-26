@@ -27,7 +27,8 @@ Ui.BarWidget {
         }
         PetSprite {
             anchors.centerIn: parent
-            width: 36; height: 36
+            width: Math.min(24, parent.height)
+            height: width
             mood: root.pet ? root.pet.mood : "sleep"
         }
     }

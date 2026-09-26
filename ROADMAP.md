@@ -98,9 +98,17 @@ file/save handling/prerequisites, backup restore/overwrite protection, and full 
   the intended isolated database. Removal preserved that save.
 - A fresh normal-session observation is underway at
   `/tmp/hearth-pet-session-playtest.sqlite3`. Its native stream remained alive
-  through the first two minutes, persisting ordinary hunger, happiness, energy,
-  and cleanliness drift without opening a premature care call. Longer timing,
-  sleep, care-call, notification, and UI observations remain pending.
+  through the first active ten-minute stretch. Its history recorded manual
+  sleep/wake, wash, feed, treat, pet, and play actions, and the final manual
+  sleep state had 75.7 energy with no open care calls. Ordinary hunger,
+  happiness, energy, and cleanliness drift persisted without a premature care
+  call. Longer unattended timing and a naturally opened notification remain
+  pending; no balance values were changed.
+- The bar is 26 px high on the active monitor. Its fixed 36 px sprite canvas
+  crossed the pixel-art renderer's 2x scale threshold and could clip. The bar
+  sprite now caps itself at 24 px and at the available bar height; a live
+  screenshot confirmed it remains fully visible. The larger popup sprite is
+  unchanged.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
