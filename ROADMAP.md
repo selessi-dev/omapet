@@ -99,8 +99,9 @@ and full CLI history.
   replacement. Unit coverage verifies both commands; live reinstallation used
   the intended isolated database. Removal preserved that save.
 - The installer now rejects unsafe `--db` values before it can remove or copy a
-  plugin. A regression test verifies the failed command leaves no plugin files;
-  the live isolated replacement install still succeeds with its normal path.
+  plugin. Regression coverage verifies failed new and replacement installs leave
+  no new files and no existing plugin removal; the live isolated install likewise
+  rejected an unsafe replacement while its stream remained intact.
 - A fresh normal-session observation is underway at
   `/tmp/hearth-pet-session-playtest.sqlite3`. Its native stream remained alive
   through the first active ten-minute stretch. Its history recorded manual

@@ -335,6 +335,11 @@ printf '%s\\n' "$*" >> "$HOME/commands"
                            stdout=subprocess.DEVNULL, check=True)
             self.assertTrue(database.is_file())
             self.assertTrue(list(shell_config.parent.glob("shell.json.hearth-pet.bak.*")))
+            unsafe = subprocess.run([project / "hearth-install", "install", "--replace", "--db", "bad|save.sqlite"],
+                                    env=env, text=True, capture_output=True)
+            self.assertEqual(unsafe.returncode, 2)
+            self.assertTrue(plugin.is_dir())
+            self.assertNotIn("plugin remove", commands.read_text())
             subprocess.run([project / "hearth-install", "install", "--replace", "--db", str(database)],
                            env=env, stdout=subprocess.DEVNULL, check=True)
             subprocess.run([project / "hearth-install", "uninstall"], env=env,
