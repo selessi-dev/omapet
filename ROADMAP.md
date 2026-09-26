@@ -104,11 +104,6 @@ file/save handling/prerequisites, backup restore/overwrite protection, and full 
   happiness, energy, and cleanliness drift persisted without a premature care
   call. Longer unattended timing and a naturally opened notification remain
   pending; no balance values were changed.
-- The bar is 26 px high on the active monitor. Its fixed 36 px sprite canvas
-  crossed the pixel-art renderer's 2x scale threshold and could clip. The bar
-  sprite now caps itself at 24 px and at the available bar height; a live
-  screenshot confirmed it remains fully visible. The larger popup sprite is
-  unchanged.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
