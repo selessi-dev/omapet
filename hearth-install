@@ -28,7 +28,7 @@ backup_layout() {
 }
 
 install_plugin() {
-    local replace=false database=""
+    local replace=false replaced=false database=""
     while (($#)); do
         case "$1" in
             --replace) replace=true ;;
@@ -55,6 +55,7 @@ install_plugin() {
         fi
         backup_layout
         omarchy plugin remove "$plugin_id" --yes
+        replaced=true
     fi
 
     install -d -- "$plugin_dir"
@@ -77,8 +78,18 @@ install_plugin() {
     fi
 
     omarchy plugin validate "$plugin_dir"
+    # The shell's file watcher is asynchronous; ask it to discover a newly copied plugin
+    # before the Omarchy CLI tries to enable it.
+    if command -v omarchy-shell >/dev/null; then
+        omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
+    fi
     backup_layout
     omarchy plugin enable "$plugin_id" --section right
+    if "$replaced"; then
+        # Omarchy keeps an existing service instance through a plugin rescan.
+        # Restarting after replacement makes changed service properties (such as --db) take effect.
+        omarchy restart shell
+    fi
     printf '%s\n' "Installed $plugin_id. Removing it never deletes your pet save."
 }
 

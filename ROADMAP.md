@@ -86,6 +86,16 @@ file/save handling/prerequisites, backup restore/overwrite protection, and full 
   30 to 58; feed, pet, clean, and medicine each closed their relevant call.
   Medicine also resolved health while simultaneous hunger and hygiene calls
   remained open, as expected. No balance values were changed from this one pass.
+- A live native-service playtest used a separate `/tmp` save and the installed
+  `omarchy-shell hearth-pet care` IPC route. Sleep changed live state; feed,
+  pet, clean, and medicine persisted actions and closed their seeded hunger,
+  attention, hygiene, and health calls. The final state had no open calls.
+- That playtest found two immediate-install races in Omarchy's shell registry:
+  a newly copied plugin was not yet discoverable by `plugin enable`, and a
+  replacement service could retain its old `--db` property. `hearth-install`
+  now requests a plugin rescan before enabling and restarts the shell after a
+  replacement. Unit coverage verifies both commands; live reinstallation used
+  the intended isolated database. Removal preserved that save.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
@@ -109,14 +119,13 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 **Prepare the v0.1 release boundary without broadening into v0.2.**
 
 1. Read `AGENTS.md`, this roadmap, and inspect the current installer/README.
-2. Do a short live native-bar playtest on an isolated save across the same five
-   care paths. Record only concrete UI or balance observations; do not
-   speculative-tune values.
-3. Verify installation/removal once more with the isolated save and confirm the
-   README remains accurate for the user-owned plugin path.
+2. Let the installed native plugin run against a fresh isolated save through a
+   normal desktop session. Record actual timing, sleep, care-call, notification,
+   and UI observations; do not speculative-tune values.
+3. Keep release packaging local until a publishing namespace and distribution
+   path are chosen. Do not publish `local.hearth-pet` or create v0.2 mechanics.
 4. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
-   and update this roadmap. Do not start v0.2 mechanics, idle integration, or
-   personality behavior.
+   and update this roadmap after meaningful observations.
 
 The user approved targeting the installed native bar instead of adding Waybar.
 Do not ask them to repeat that decision. No need to broaden into v0.2 yet.

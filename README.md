@@ -60,6 +60,8 @@ The installer refuses to overwrite an existing `local.hearth-pet` plugin unless
 given `--replace`, and backs up `shell.json` before changing the bar layout. For
 an isolated desktop test, pass `--db /tmp/hearth-pet-test.sqlite3`. Remove the
 plugin with `./hearth-install uninstall`; this never deletes the SQLite pet save.
+When replacing an installed plugin, the bar briefly restarts so the refreshed
+service and its configured save path take effect.
 
 The local plugin installer requires Omarchy's `omarchy` command and
 `/usr/bin/python` with the standard-library `sqlite3` module. It was validated

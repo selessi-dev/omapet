@@ -293,6 +293,11 @@ if [[ \"$1 $2\" == \"plugin remove\" ]]; then
 fi
 """)
             fake_omarchy.chmod(0o755)
+            fake_shell = bin_dir / "omarchy-shell"
+            fake_shell.write_text("""#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$HOME/commands"
+""")
+            fake_shell.chmod(0o755)
             shell_config = home / "config/omarchy/shell.json"
             shell_config.parent.mkdir(parents=True)
             shell_config.write_text('{"bar": {}}')
@@ -311,6 +316,8 @@ fi
                            stdout=subprocess.DEVNULL, check=True)
             self.assertTrue(database.is_file())
             self.assertTrue(list(shell_config.parent.glob("shell.json.hearth-pet.bak.*")))
+            subprocess.run([project / "hearth-install", "install", "--replace", "--db", str(database)],
+                           env=env, stdout=subprocess.DEVNULL, check=True)
             subprocess.run([project / "hearth-install", "uninstall"], env=env,
                            stdout=subprocess.DEVNULL, check=True)
             self.assertFalse(plugin.exists())
@@ -318,6 +325,8 @@ fi
             self.assertIn("plugin validate", commands.read_text())
             self.assertIn("plugin enable", commands.read_text())
             self.assertIn("plugin remove", commands.read_text())
+            self.assertIn("shell rescanPlugins", commands.read_text())
+            self.assertIn("restart shell", commands.read_text())
 
 
 if __name__ == "__main__":
