@@ -48,11 +48,11 @@ exists.
   or automation.
 - Waybar single-record text-face JSON adapter, escaped tooltip text.
 
-28 unit/integration tests pass, including concurrent commands, rollback, corrupt
+30 unit/integration tests pass, including concurrent commands, rollback, corrupt
 saves, newer schema rejection, offline cap, midnight sleep, missed-call deduplication,
 notification claims/delivery, recovery thresholds, offline history ordering, installer
 file/save handling/prerequisites/unsafe paths, backup restore/overwrite protection,
-and full CLI history.
+full CLI history, and optional notification launch/failure isolation.
 
 ## Runtime-verified in an isolated test harness
 

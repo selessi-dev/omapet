@@ -8,9 +8,11 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from hearthpet.engine import advance, act, HOUR
 from hearthpet.model import Pet
+from hearthpet.notifications import send
 from hearthpet.presentation import snapshot, waybar
 from hearthpet.store import Store
 
@@ -263,6 +265,22 @@ class StorageTests(unittest.TestCase):
         result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "history"],
                                 text=True, capture_output=True, check=True)
         self.assertGreater(len(result.stdout.splitlines()), 20)
+
+
+class NotificationTests(unittest.TestCase):
+    def test_send_uses_low_urgency_notification(self):
+        with mock.patch("hearthpet.notifications.shutil.which", return_value="/usr/bin/notify-send"), \
+             mock.patch("hearthpet.notifications.subprocess.run") as run:
+            send("Biscuit brought you an imaginary ball.")
+        run.assert_called_once_with(
+            ["notify-send", "--app-name=Hearth Pet", "--urgency=low", "--expire-time=8000",
+             "--", "A little visitor", "Biscuit brought you an imaginary ball."],
+            timeout=3, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def test_send_failure_does_not_escape(self):
+        with mock.patch("hearthpet.notifications.shutil.which", return_value="/usr/bin/notify-send"), \
+             mock.patch("hearthpet.notifications.subprocess.run", side_effect=OSError):
+            send("Biscuit brought you an imaginary ball.")
 
 
 class InstallerTests(unittest.TestCase):
