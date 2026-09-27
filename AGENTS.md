@@ -34,7 +34,13 @@ Read `ROADMAP.md` first. It contains verified status, known gaps, and the exact 
   reached `WAKE`, opened attention at the current timestamp, was claimed by the
   native stream, and was resolved through native IPC. Treat this as integration
   evidence, not real-world balance evidence.
+- v0.2 now includes UUID-assigned `curious`, `cozy`, and `bouncy` personalities
+  plus the default-ball `fetch` action. Personality changes interaction wording
+  and fetch outcomes only; do not add inventory, currency, room state, or an
+  owner score as part of this slice.
 - The next runtime observation is the sleeping session waking into the next
   daytime window: record its first natural call/notification, persisted
-  history, and UI state. Do not tune balance from a single observation or begin
-  v0.2 features before that release-boundary evidence is reviewed.
+  history, and UI state. Do not tune balance from a single observation.
+- The next implementation task is a narrow training/trick loop. Keep it
+  transactional and expressive, without ranking the owner or bundling walks,
+  inventory, currency, or room mechanics into the same change.

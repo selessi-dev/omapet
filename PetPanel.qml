@@ -45,20 +45,20 @@ Column {
         height: 42
     }
     Text {
-        text: root.pet ? root.pet.stage + " · " + root.pet.age_days + " days together" : ""
+        text: root.pet ? root.pet.personality + " · " + root.pet.stage + " · " + root.pet.age_days + " days together" : ""
         textFormat: Text.PlainText
         color: Color.muted
         font.pixelSize: 12
     }
     Grid {
         width: parent.width
-        columns: 4; spacing: 6
+        columns: 3; spacing: 6
         Repeater {
-            model: [ ["feed", "Feed"], ["treat", "Treat"], ["pet", "Pet"], ["play", "Play"],
+            model: [ ["feed", "Feed"], ["treat", "Treat"], ["pet", "Pet"], ["play", "Play"], ["fetch", "Fetch"],
                      ["clean", "Wash"], ["medicine", "Medicine"], [root.pet?.sleeping ? "wake" : "sleep", root.pet?.sleeping ? "Wake" : "Sleep"], ["history", "Memories"] ]
             Button {
                 required property var modelData
-                width: (root.width - 18) / 4
+                width: (root.width - 12) / 3
                 height: 36
                 text: modelData[1]
                 font.pixelSize: 12

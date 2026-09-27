@@ -9,9 +9,10 @@ import tempfile
 import time
 import unittest
 from unittest import mock
+from uuid import UUID
 
 from hearthpet.engine import advance, act, HOUR
-from hearthpet.model import Pet
+from hearthpet.model import PERSONALITIES, Pet, personality_for_id
 from hearthpet.notifications import send
 from hearthpet.presentation import snapshot, waybar
 from hearthpet.store import Store
@@ -147,9 +148,56 @@ class SimulationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Pet.create(NOW, **kwargs)
 
+    def test_personality_is_deterministic_and_validated(self):
+        ids = ("00000000-0000-0000-0000-000000000000",
+               "00000000-0000-0000-0000-000000000001",
+               "00000000-0000-0000-0000-000000000002")
+        self.assertEqual([personality_for_id(pet_id) for pet_id in ids], list(PERSONALITIES))
+        with mock.patch("hearthpet.model.uuid.uuid4", return_value=UUID(ids[1])):
+            self.assertEqual(Pet.create(NOW).personality, "cozy")
+        pet = Pet.create(NOW)
+        with self.assertRaises(ValueError):
+            Pet(**(pet.to_dict() | {"personality": "unknown"}))
+
+    def test_fetch_personality_effects_and_attention_recovery(self):
+        effects = {
+            "curious": (16, -8, 3, 3 * HOUR),
+            "cozy": (12, -6, 4, 5 * HOUR),
+            "bouncy": (20, -12, 2, 2 * HOUR),
+        }
+        for personality, (happiness, energy, affection, attention_delay) in effects.items():
+            with self.subTest(personality=personality):
+                pet = Pet.create(NOW)
+                pet.personality = personality
+                pet.calls["attention"] = {"opened_at": NOW, "deadline": NOW + HOUR, "missed": False}
+                events, message = act(pet, "fetch", NOW)
+                self.assertIn("imaginary ball", message)
+                self.assertEqual(pet.happiness, 75 + happiness)
+                self.assertEqual(pet.energy, 85 + energy)
+                self.assertEqual(pet.affection, 15 + affection)
+                self.assertEqual(pet.next_attention, NOW + attention_delay)
+                self.assertNotIn("attention", pet.calls)
+                self.assertTrue(any(event["kind"] == "CARE_SUCCESS" for event in events))
+
+    def test_fetch_respects_sleep_and_cooldown(self):
+        pet = Pet.create(NOW)
+        pet.sleeping = True
+        _, message = act(pet, "fetch", NOW)
+        self.assertIn("asleep", message)
+        pet.sleeping = False
+        act(pet, "fetch", NOW)
+        happiness = pet.happiness
+        _, message = act(pet, "fetch", NOW + 1)
+        self.assertIn("still enjoying", message)
+        self.assertEqual(pet.happiness, happiness)
+
     def test_waybar_escapes_user_text(self):
         p = Pet.create(NOW, "<Biscuit>")
         self.assertIn("&lt;Biscuit&gt;", waybar(snapshot(p, [], NOW))["tooltip"])
+
+    def test_snapshot_exposes_personality(self):
+        pet = Pet.create(NOW)
+        self.assertEqual(snapshot(pet, [], NOW)["personality"], pet.personality)
 
 
 class StorageTests(unittest.TestCase):
@@ -176,6 +224,20 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(other.name, "Crumb")
         self.assertGreater(other.hunger, p.hunger)
         self.assertTrue(any(e["kind"] == "BIRTH" for e in history))
+
+    def test_personality_persists_through_fetch_transaction(self):
+        pet, *_ = self.store.transact(NOW)
+        after, history, message, _ = Store(self.path).transact(NOW, action="fetch")
+        self.assertEqual(after.personality, pet.personality)
+        self.assertIn("imaginary ball", message)
+        self.assertTrue(any(event["kind"] == "ACTION" and event["need"] == "fetch" for event in history))
+
+    def test_cli_fetch_exposes_personality(self):
+        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "fetch"],
+                                text=True, capture_output=True, check=True)
+        data = json.loads(result.stdout)
+        self.assertIn(data["personality"], PERSONALITIES)
+        self.assertEqual(data["history"][0]["need"], "fetch")
 
     def test_invalid_action_rolls_back(self):
         self.store.transact(NOW)

@@ -1,6 +1,12 @@
 """Small, stable JSON boundary for QML, CLI and future renderers."""
 import html
 
+REACTION_LINES = {
+    "curious": "That was fascinating. What is next?",
+    "cozy": "That was lovely. Staying close for a moment.",
+    "bouncy": "Again! Again! That was the best.",
+}
+
 
 def snapshot(p, history, now, message=None):
     if p.sleeping:
@@ -8,7 +14,7 @@ def snapshot(p, history, now, message=None):
     elif p.health <= 50:
         mood, line = "sick", "Feeling a little wobbly. Some care would help."
     elif now < p.reaction_until:
-        mood, line = p.reaction, "That was lovely."
+        mood, line = p.reaction, REACTION_LINES[p.personality]
     elif p.hunger >= 65:
         mood, line = "hungry", "A tiny tummy rumble."
     elif p.cleanliness <= 30:
@@ -25,7 +31,7 @@ def snapshot(p, history, now, message=None):
                 "Watching the cursor from a safe distance."][int(now // 180) % 4]
     return {
         "protocol": 1, "id": p.id, "name": p.name, "species": p.species,
-        "age_days": round(max(0, now - p.born_at) / 86400, 2), "stage": p.stage,
+        "age_days": round(max(0, now - p.born_at) / 86400, 2), "stage": p.stage, "personality": p.personality,
         "mood": mood, "line": message or line, "sleeping": p.sleeping,
         "needs": {k: round(getattr(p, k), 1) for k in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")},
         "calls": list(p.calls), "history": history, "settings": p.settings,

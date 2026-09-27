@@ -4,7 +4,9 @@
 
 **v0.1 is not complete.** The core simulation, backup path, self-contained
 plugin, native interactions, and isolated care-cycle playtest are validated.
-Release packaging and broader real-world playtesting remain.
+Release packaging and broader real-world playtesting remain. The user approved
+continuing with narrowly scoped v0.2 interactions while passive balance
+observation continues in the background.
 Project: `/home/dante/Work/hearth-pet`. Working name: Hearth Pet.
 Plugin ID: `local.hearth-pet`. Public packaging is intentionally deferred; keep
 the local namespace until a future publishing decision.
@@ -49,12 +51,18 @@ plugin publication.
   popup controls; it supports care actions and notification toggling for hotkeys
   or automation.
 - Waybar single-record text-face JSON adapter, escaped tooltip text.
+- UUID-assigned `curious`, `cozy`, and `bouncy` personalities; existing saves
+  retain their persisted personality.
+- Default-ball `fetch` action with bounded personality-specific rewards,
+  attention recovery/cadence, native IPC, CLI, JSON, popup control, and sprite
+  reaction. No inventory, currency, room, or owner score was added.
 
-30 unit/integration tests pass, including concurrent commands, rollback, corrupt
+36 unit/integration tests pass, including concurrent commands, rollback, corrupt
 saves, newer schema rejection, offline cap, midnight sleep, missed-call deduplication,
 notification claims/delivery, recovery thresholds, offline history ordering, installer
 file/save handling/prerequisites/unsafe paths, backup restore/overwrite protection,
-full CLI history, and optional notification launch/failure isolation.
+full CLI history, optional notification launch/failure isolation, deterministic
+personality assignment, and fetch behavior/persistence.
 
 ## Runtime-verified in an isolated test harness
 
@@ -147,6 +155,12 @@ full CLI history, and optional notification launch/failure isolation.
   the persisted claim, not the screenshot, is delivery evidence. The installed
   plugin was restored to the passive session database. This verifies the full
   accelerated wake/call/recovery path without establishing real-time balance.
+- An isolated bouncy-personality fetch check advanced through normal store
+  transactions, woke the temporary pet just before its current-time attention
+  call, and used native IPC `care fetch`. The QML stream claimed the
+  personality-specific call; fetch persisted its action, `CARE_SUCCESS`, and
+  the expected happiness, energy, and affection changes. The installed plugin
+  was restored to the passive session database afterward.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
@@ -160,29 +174,35 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 - Five-minute-gap detection is an offline heuristic, **not AFK detection**. A running
   stream still accrues ordinary care needs while the user is AFK. Hyprland/idle
   integration is scheduled for v0.3; do not claim otherwise.
-- Cozy-only; personality field is placeholder metadata with no behavioral effect yet.
+- Personality affects interaction wording and fetch outcomes so far; it has no
+  effect on background need rates, growth, or other numerical care actions.
 - Growth is age-based; history-influenced evolution is not implemented.
-- Placeholder species/art only. No thirst, inventory, toys, training, roaming, or death.
+- Placeholder species/art only. Fetch uses one default imaginary ball; no thirst,
+  inventory, currency, training, walks, roaming, or death.
 - Balance values and sleep schedule need real user playtesting and settings later.
 
 ## EXACT NEXT TASK
 
-**Continue the v0.1 release-boundary observation without broadening into v0.2.**
+**Build the next narrow v0.2 interaction while passive v0.1 observation continues.**
 
 1. Read `AGENTS.md`, this roadmap, and inspect the current installer/README.
 2. Leave the installed native plugin on
    `/tmp/hearth-pet-session-playtest.sqlite3` through its next daytime wake
    window. Record the first natural call/notification, persisted history, and
-   UI state; do not issue care actions or speculative-tune values. Accelerated
-   wake, notification-claim, and native recovery coverage is already complete.
-3. If a focused regression check is needed before then, use a separate `/tmp`
+   UI state; do not issue care actions or speculative-tune values. This is
+   background balance evidence, not a blocker for interaction development.
+3. Implement a small transactional training/trick loop. Keep it expressive and
+   pet-centered; do not introduce owner ranking, walks, inventory, currency, or
+   room state in the same change.
+4. If a focused desktop regression check is needed, use a separate `/tmp`
    save and explicit minute-by-minute `Store.transact` timestamps. Restore the
    passive session database immediately after the check, and label its result
    as deterministic integration evidence rather than balance evidence.
-4. Keep distribution local. Do not add a Git remote, publish
-   `local.hearth-pet`, or create v0.2 mechanics. A reviewed GitHub source export
-   is an option only after local v0.1 completion.
-5. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
+5. Keep distribution local. Do not add a Git remote or publish
+   `local.hearth-pet`; do not broaden the selected v0.2 slice into walks,
+   inventory, currency, or room mechanics. A reviewed GitHub source export is
+   an option only after local v0.1 completion.
+6. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
    and update this roadmap after meaningful observations.
 
 The user approved targeting the installed native bar instead of adding Waybar.
@@ -192,8 +212,9 @@ Do not ask them to repeat that decision. No need to broaden into v0.2 yet.
 
 - v0.1 completion: tested native pet, notifications, installation/removal, care
   balancing, documentation, simple save backup/export.
-- v0.2: physical petting, personality effects, toys/fetch, training, walks,
-  inventory/currency, small room.
+- v0.2: personality effects and default-ball fetch are complete. Next: a small
+  training/trick loop, then deliberate designs for walks, inventory/currency,
+  and a small room.
 - v0.3: compositor/idle context adapters, click-through roaming, window platforms,
   workspace reactions, mouse interaction, fullscreen/lock suppression, music/game cues.
 - v0.4: history-influenced evolution, hidden conditions, collectibles, shop, species,

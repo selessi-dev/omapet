@@ -9,7 +9,31 @@ from .model import SPECIES
 HOUR = 3600
 STEP = 60
 OFFLINE_CAP = 8 * HOUR
-ACTIONS = ("feed", "treat", "pet", "play", "clean", "medicine", "sleep", "wake")
+ACTIONS = ("feed", "treat", "pet", "play", "fetch", "clean", "medicine", "sleep", "wake")
+
+PERSONALITY = {
+    "curious": {
+        "attention": "{name} brought you an imaginary ball.",
+        "pet": "leans into your hand, then looks for the next interesting thing.",
+        "play": "chases the ball under the desk and returns with a proud wiggle.",
+        "fetch": "dashes after the imaginary ball and drops it at your feet.",
+        "fetch_effect": (16, -8, 3, 3 * HOUR),
+    },
+    "cozy": {
+        "attention": "{name} nudged a soft imaginary ball toward you.",
+        "pet": "melts into your hand with a content little sigh.",
+        "play": "rolls the ball closer, hoping you will stay a while.",
+        "fetch": "pads after the imaginary ball and brings it back gently.",
+        "fetch_effect": (12, -6, 4, 5 * HOUR),
+    },
+    "bouncy": {
+        "attention": "{name} launched an imaginary ball into the air.",
+        "pet": "bounces in place and asks for another pat.",
+        "play": "zooms after the ball and skids back with a grin.",
+        "fetch": "rockets after the imaginary ball and races it back.",
+        "fetch_effect": (20, -12, 2, 2 * HOUR),
+    },
+}
 
 
 def event(events, at, kind, message, need=None):
@@ -103,7 +127,7 @@ def advance(p, now):
             if p.health <= 50:
                 open_call(p, events, at, "health", f"{p.name} doesn't feel well.", 2 * HOUR)
             if at >= p.next_attention and not p.sleeping:
-                open_call(p, events, at, "attention", f"{p.name} brought you an imaginary ball.", 30 * 60)
+                open_call(p, events, at, "attention", PERSONALITY[p.personality]["attention"].format(name=p.name), 30 * 60)
             for need, call in list(p.calls.items()):
                 # Sleep pauses attention, including calls already open at bedtime.
                 if p.sleeping and need == "attention":
@@ -133,8 +157,9 @@ def act(p, action, now):
     messages = {
         "feed": "munches happily, then saves a crumb for later.",
         "treat": "holds the treat with both tiny paws.",
-        "pet": "leans into your hand. A tiny happy wiggle!",
-        "play": "pounces on an imaginary ball and brings it back.",
+        "pet": PERSONALITY[p.personality]["pet"],
+        "play": PERSONALITY[p.personality]["play"],
+        "fetch": PERSONALITY[p.personality]["fetch"],
         "clean": "shakes off the bubbles. Sparkling!",
         "medicine": "takes a little medicine and settles down.",
         "sleep": "gets tucked in for a long nap.",
@@ -165,6 +190,15 @@ def act(p, action, now):
         p.affection += 3
         answer(p, events, now, "attention")
         p.next_attention = now + 4 * HOUR
+    elif action == "fetch":
+        if p.energy < 15:
+            return events, f"{p.name} yawns. A nap before another fetch?"
+        happiness, energy, affection, attention_delay = PERSONALITY[p.personality]["fetch_effect"]
+        p.happiness += happiness
+        p.energy += energy
+        p.affection += affection
+        answer(p, events, now, "attention")
+        p.next_attention = now + attention_delay
     elif action == "clean":
         p.cleanliness = 100
         answer(p, events, now, "cleanliness")
@@ -183,8 +217,8 @@ def act(p, action, now):
         p.sleeping = False
     clamp(p)
     resolve_satisfied_calls(p, events, now)
-    p.cooldowns[action] = now + {"treat": 1800, "medicine": 4 * HOUR, "play": 120, "pet": 60}.get(action, 10)
-    p.reaction = {"feed": "eat", "treat": "eat", "pet": "happy", "play": "play", "clean": "happy"}.get(action, "idle")
+    p.cooldowns[action] = now + {"treat": 1800, "medicine": 4 * HOUR, "play": 120, "fetch": 180, "pet": 60}.get(action, 10)
+    p.reaction = {"feed": "eat", "treat": "eat", "pet": "happy", "play": "play", "fetch": "fetch", "clean": "happy"}.get(action, "idle")
     p.reaction_until = now + 12
     message = f"{p.name} {messages[action]}"
     event(events, now, "ACTION", message, action)

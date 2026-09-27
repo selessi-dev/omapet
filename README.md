@@ -1,8 +1,8 @@
 # Hearth Pet
 
-A persistent little creature living in the Omarchy desktop. Early v0.1 development
-checkpoint: the Python simulation, CLI, and native QML UI have passed isolated
-live-shell interaction tests. It is not yet a finished v0.1 release.
+A persistent little creature living in the Omarchy desktop. The v0.1 simulation
+and native QML integration are validated locally; a narrow v0.2 personality and
+fetch interaction slice is underway. It is not yet a finished release.
 
 ## Try the working core
 
@@ -14,6 +14,7 @@ Requires Python 3.10+ with SQLite (tested with system Python 3.14.7). No pip dep
 ./pet feed
 ./pet pet
 ./pet play
+./pet fetch
 ./pet clean
 ./pet sleep
 ./pet wake
@@ -25,6 +26,10 @@ Requires Python 3.10+ with SQLite (tested with system Python 3.14.7). No pip dep
 
 Other actions: `treat`, `medicine`. `history` prints the full care journal; the
 popup keeps its recent-memory view short. The first command adopts Biscuit, a pocket blob.
+Each pet receives a permanent `curious`, `cozy`, or `bouncy` personality from
+its UUID; this changes interaction wording and fetch rewards without changing
+background need rates. Fetch uses the pet's default imaginary ball, so it does
+not introduce an inventory or currency system.
 The default save is `$XDG_STATE_HOME/hearth-pet/pet.sqlite3`, falling back to
 `~/.local/state/hearth-pet/pet.sqlite3`. To experiment without creating your real pet:
 
@@ -98,8 +103,8 @@ with `omarchy-shell hearth-pet notifications false`.
 
 ## Architecture
 
-- `hearthpet/model.py`, `species.json`: serializable identity, species definitions.
-- `hearthpet/engine.py`: deterministic elapsed-time simulation, actions, care episodes.
+- `hearthpet/model.py`, `species.json`: serializable identity, species definitions, intrinsic personalities.
+- `hearthpet/engine.py`: deterministic elapsed-time simulation, actions, care episodes, personality effects.
 - `hearthpet/store.py`: transactional SQLite persistence and notification claims.
 - `hearthpet/presentation.py`: versioned JSON view and Waybar adapter.
 - `hearthpet/notifications.py`: optional freedesktop notifications.

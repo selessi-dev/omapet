@@ -48,8 +48,10 @@ Canvas {
         if (mood === "happy") {
             c.fillStyle = "#e88a9d"; c.fillRect(6, -1, 2, 1); c.fillRect(9, -1, 2, 1); c.fillRect(7, 0, 3, 1); c.fillRect(8, 1, 1, 1)
         }
-        if (mood === "play" || mood === "attention") {
-            c.fillStyle = "#98c5be"; c.fillRect(frame % 2 ? 13 : 0, 12, 3, 3)
+        if (mood === "play" || mood === "fetch" || mood === "attention") {
+            c.fillStyle = "#98c5be"
+            const ballX = mood === "fetch" ? [0, 7, 13][frame % 3] : (frame % 2 ? 13 : 0)
+            c.fillRect(ballX, 12, 3, 3)
         }
         if (mood === "eat" || mood === "hungry") {
             c.fillStyle = "#bc8257"; c.fillRect(6, 12, 5, 2)
