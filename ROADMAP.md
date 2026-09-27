@@ -6,7 +6,8 @@
 plugin, native interactions, and isolated care-cycle playtest are validated.
 Release packaging and broader real-world playtesting remain.
 Project: `/home/dante/Work/hearth-pet`. Working name: Hearth Pet.
-Plugin ID: `local.hearth-pet` (choose a publishing namespace before release).
+Plugin ID: `local.hearth-pet`. Public packaging is intentionally deferred; keep
+the local namespace until a future publishing decision.
 
 `local.hearth-pet` is enabled as a self-contained user plugin installed from the
 worktree with `./hearth-install install --replace --db /tmp/hearth-pet-session-playtest.sqlite3`.
@@ -143,8 +144,8 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 2. Let the installed native plugin run against a fresh isolated save through a
    normal desktop session. Record actual timing, sleep, care-call, notification,
    and UI observations; do not speculative-tune values.
-3. Keep release packaging local until a publishing namespace and distribution
-   path are chosen. Do not publish `local.hearth-pet` or create v0.2 mechanics.
+3. Keep release packaging local. Do not publish `local.hearth-pet` or create
+   v0.2 mechanics.
 4. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
    and update this roadmap after meaningful observations.
 
