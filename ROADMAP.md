@@ -14,7 +14,9 @@ worktree with `./hearth-install install --replace --db /tmp/hearth-pet-session-p
 It stores its pet at that `/tmp` path, not the normal save path. The installer
 backs up the bar layout before changes and its uninstall path preserves saves. No
 real pet save has been created by development tests. No git remote or public release
-exists.
+exists. Hearth Pet remains local-only with no Git remote; the user may choose
+  a reviewed GitHub source export after local v0.1 completion, but this is not
+  plugin publication.
 
 ## Implemented and tested
 
@@ -167,8 +169,9 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
    save and explicit minute-by-minute `Store.transact` timestamps. Restore the
    passive session database immediately after the check, and label its result
    as deterministic integration evidence rather than balance evidence.
-4. Keep release packaging local. Do not publish `local.hearth-pet` or create
-   v0.2 mechanics.
+4. Keep distribution local. Do not add a Git remote, publish
+   `local.hearth-pet`, or create v0.2 mechanics. A reviewed GitHub source export
+   is an option only after local v0.1 completion.
 5. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
    and update this roadmap after meaningful observations.
 

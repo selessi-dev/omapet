@@ -16,6 +16,9 @@ Read `ROADMAP.md` first. It contains verified status, known gaps, and the exact 
 - User approved native Quickshell bar as primary; Waybar is a compatibility target.
 - No subagent delegation requested. Keep the work in this agent unless user asks.
 - Update ROADMAP.md at meaningful checkpoints; distinguish runtime verified from scaffolded.
+- Keep distribution local-only: do not add a Git remote, push, or publish the
+  plugin. After local v0.1 completion, GitHub source sharing is an option only
+  after reviewing history and files for private machine data.
 
 ## Current handoff
 

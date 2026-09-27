@@ -79,6 +79,15 @@ persists but desktop notifications are skipped. Omarchy's manifest schema v1 has
 no dependency declaration or resolver, so these requirements are checked by the
 installer and documented here rather than added as unsupported manifest fields.
 
+## Distribution
+
+Hearth Pet is intentionally local-only for now: it has no Git remote, is not
+published as an Omarchy plugin, and the installer uses the `local.hearth-pet`
+namespace. After the local v0.1 work is complete, it may be prepared for a
+GitHub repository by reviewing the history and files for private paths, saves,
+screenshots, and machine-specific configuration before adding a remote. That is
+a source-sharing decision, not a request to publish the plugin.
+
 The installed service also exposes a narrow native action hook for Omarchy
 hotkeys or automation: `omarchy-shell hearth-pet care pet`. Supported actions
 are the same care actions shown in the popup. Notification state can be changed
