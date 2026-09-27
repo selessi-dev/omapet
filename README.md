@@ -44,7 +44,10 @@ at the present. Install the plugin temporarily with `--replace --db` pointing
 to that save, observe the native QML stream claim and resolve the call through
 IPC, then reinstall it against the passive observation save. This is a
 deterministic integration check, not balance evidence; record real-session
-timing separately.
+timing separately. To exercise an immediate wake path, create the temporary
+pet eight hours before the present, issue `sleep`, then transact every minute
+through the present; the persisted `WAKE` and due attention call can be observed
+by the native stream without moving the passive save into the future.
 
 No Waybar configuration is shipped: this project targets Omarchy's native
 Quickshell bar, and the installer never edits Waybar. The `waybar` command is

@@ -15,8 +15,8 @@ It stores its pet at that `/tmp` path, not the normal save path. The installer
 backs up the bar layout before changes and its uninstall path preserves saves. No
 real pet save has been created by development tests. No git remote or public release
 exists. Hearth Pet remains local-only with no Git remote; the user may choose
-  a reviewed GitHub source export after local v0.1 completion, but this is not
-  plugin publication.
+a reviewed GitHub source export after local v0.1 completion, but this is not
+plugin publication.
 
 ## Implemented and tested
 
@@ -138,6 +138,15 @@ full CLI history, and optional notification launch/failure isolation.
   not catch the transient toast, so this verifies stream claim and recovery,
   not an additional visually confirmed notification. The plugin was restored
   to `/tmp/hearth-pet-session-playtest.sqlite3` afterward.
+- A separate accelerated overnight wake check used a new `/tmp` save, a manual
+  sleep action eight hours before the present, and 480 explicit one-minute
+  `Store.transact` advances. At the current timestamp it persisted `WAKE`, then
+  opened attention; the installed QML stream claimed that call seven seconds
+  later and rendered the awake attention state in a screenshot. Native IPC
+  `care pet` persisted `CARE_SUCCESS`. The toast had expired before capture, so
+  the persisted claim, not the screenshot, is delivery evidence. The installed
+  plugin was restored to the passive session database. This verifies the full
+  accelerated wake/call/recovery path without establishing real-time balance.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
@@ -164,7 +173,8 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 2. Leave the installed native plugin on
    `/tmp/hearth-pet-session-playtest.sqlite3` through its next daytime wake
    window. Record the first natural call/notification, persisted history, and
-   UI state; do not issue care actions or speculative-tune values.
+   UI state; do not issue care actions or speculative-tune values. Accelerated
+   wake, notification-claim, and native recovery coverage is already complete.
 3. If a focused regression check is needed before then, use a separate `/tmp`
    save and explicit minute-by-minute `Store.transact` timestamps. Restore the
    passive session database immediately after the check, and label its result

@@ -30,6 +30,11 @@ Read `ROADMAP.md` first. It contains verified status, known gaps, and the exact 
   advance only through `Store.transact` with explicit one-minute timestamps,
   and restore the passive database through `./hearth-install install --replace
   --db /tmp/hearth-pet-session-playtest.sqlite3` afterward.
+- The complete accelerated wake path is verified: an eight-hour manual sleep
+  reached `WAKE`, opened attention at the current timestamp, was claimed by the
+  native stream, and was resolved through native IPC. Treat this as integration
+  evidence, not real-world balance evidence.
 - The next runtime observation is the sleeping session waking into the next
   daytime window: record its first natural call/notification, persisted
-  history, and UI state. Do not tune balance from a single observation.
+  history, and UI state. Do not tune balance from a single observation or begin
+  v0.2 features before that release-boundary evidence is reviewed.
