@@ -118,6 +118,24 @@ and full CLI history.
   a one-cell two-phase sleep bob every 1.05 seconds and retains the blob's normal
   proportions. It was reinstalled against the isolated session; simulation state
   and care behavior are unchanged.
+- A further ordinary daytime observation used the installed plugin's fresh
+  `/tmp/hearth-pet-session-playtest.sqlite3` save from 17:16 to 18:10 local.
+  Its history showed ordinary care actions and no premature natural call. The
+  native `omarchy-shell hearth-pet care sleep` route returned `started`; the
+  resulting save immediately recorded both `SLEEP` and `ACTION`, reported the
+  sleep renderer mood with 77.1 energy and no open calls, and the live bar
+  sprite was visible in a fullscreen capture. No balance values were changed.
+  A naturally opened care notification and a longer unattended observation are
+  still pending.
+- An accelerated isolated native-notification check avoided waiting for wall
+  time without bypassing simulation or storage boundaries. A new `/tmp` save
+  was advanced through 180 explicit one-minute `Store.transact` calls ending at
+  the current time; this opened attention naturally. After installing the
+  native plugin against that save, its QML stream claimed the call six seconds
+  later. Native IPC `care pet` then persisted `CARE_SUCCESS`. A screenshot did
+  not catch the transient toast, so this verifies stream claim and recovery,
+  not an additional visually confirmed notification. The plugin was restored
+  to `/tmp/hearth-pet-session-playtest.sqlite3` afterward.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
@@ -138,15 +156,20 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 
 ## EXACT NEXT TASK
 
-**Prepare the v0.1 release boundary without broadening into v0.2.**
+**Continue the v0.1 release-boundary observation without broadening into v0.2.**
 
 1. Read `AGENTS.md`, this roadmap, and inspect the current installer/README.
-2. Let the installed native plugin run against a fresh isolated save through a
-   normal desktop session. Record actual timing, sleep, care-call, notification,
-   and UI observations; do not speculative-tune values.
-3. Keep release packaging local. Do not publish `local.hearth-pet` or create
+2. Leave the installed native plugin on
+   `/tmp/hearth-pet-session-playtest.sqlite3` through its next daytime wake
+   window. Record the first natural call/notification, persisted history, and
+   UI state; do not issue care actions or speculative-tune values.
+3. If a focused regression check is needed before then, use a separate `/tmp`
+   save and explicit minute-by-minute `Store.transact` timestamps. Restore the
+   passive session database immediately after the check, and label its result
+   as deterministic integration evidence rather than balance evidence.
+4. Keep release packaging local. Do not publish `local.hearth-pet` or create
    v0.2 mechanics.
-4. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
+5. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
    and update this roadmap after meaningful observations.
 
 The user approved targeting the installed native bar instead of adding Waybar.

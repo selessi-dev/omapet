@@ -37,6 +37,15 @@ The default save is `$XDG_STATE_HOME/hearth-pet/pet.sqlite3`, falling back to
 produces a single Waybar custom-module JSON record; this is a text-face fallback,
 not a pixel sprite implementation for Waybar.
 
+For development-only desktop notification checks, do not wait for elapsed wall
+time or alter a normal observation save. Create a separate `/tmp` save and
+advance it in one-minute `Store.transact` steps with explicit timestamps ending
+at the present. Install the plugin temporarily with `--replace --db` pointing
+to that save, observe the native QML stream claim and resolve the call through
+IPC, then reinstall it against the passive observation save. This is a
+deterministic integration check, not balance evidence; record real-session
+timing separately.
+
 No Waybar configuration is shipped: this project targets Omarchy's native
 Quickshell bar, and the installer never edits Waybar. The `waybar` command is
 available if a user chooses to wire the compatibility adapter into their own setup.

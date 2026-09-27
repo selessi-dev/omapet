@@ -16,3 +16,17 @@ Read `ROADMAP.md` first. It contains verified status, known gaps, and the exact 
 - User approved native Quickshell bar as primary; Waybar is a compatibility target.
 - No subagent delegation requested. Keep the work in this agent unless user asks.
 - Update ROADMAP.md at meaningful checkpoints; distinguish runtime verified from scaffolded.
+
+## Current handoff
+
+- The installed plugin is intentionally back on
+  `/tmp/hearth-pet-session-playtest.sqlite3` for passive observation. Do not
+  replace it or issue care actions unless conducting a separately documented
+  isolated test.
+- A fast-forwarded desktop notification test must use a new `/tmp` database,
+  advance only through `Store.transact` with explicit one-minute timestamps,
+  and restore the passive database through `./hearth-install install --replace
+  --db /tmp/hearth-pet-session-playtest.sqlite3` afterward.
+- The next runtime observation is the sleeping session waking into the next
+  daytime window: record its first natural call/notification, persisted
+  history, and UI state. Do not tune balance from a single observation.
