@@ -28,11 +28,15 @@ Requires Python 3.10+ with SQLite (tested with system Python 3.14.7). No pip dep
 
 Other actions: `treat`, `medicine`. `history` prints the full care journal; the
 popup keeps its recent-memory view short. The first command adopts Biscuit, a pocket dog.
-New pets use the original code-native dog sprite. Existing blob saves remain
-valid and keep their blob renderer; no save migration or reset is needed.
-The dog uses bounded pixel animations for idle tail wagging, fetch stride,
-learned tricks, and sleep, all scaled uniformly to the available bar or popup
-space without distortion or clipping.
+New pets use an original code-native farm-dog sprite. The bar uses compact
+16×16 art; the opened panel uses a more detailed 24×24 version, both with
+uniform scaling and bounded animations. Existing blob saves remain valid and
+keep their classic renderer; no save migration or reset is needed.
+Each new pet also receives a permanent, cosmetic coat palette and pattern from
+its UUID. Honey/solid is common, cocoa/saddle is uncommon, and silver/speckled
+is rare; palette and pattern roll independently so future species can share the
+same appearance identity. Existing saves retain their original classic colors.
+Coats are visual only: they never affect care, personality, growth, or rewards.
 Each pet receives a permanent `curious`, `cozy`, or `bouncy` personality from
 its UUID; this changes interaction wording and fetch rewards without changing
 background need rates. Fetch uses the pet's default imaginary ball, so it does
@@ -77,6 +81,13 @@ to overwrite an existing file, and the original save is never modified.
 /usr/bin/python -m unittest discover -s tests -v
 ```
 
+For the code-native sprite grids and their animation bounds, run the optional
+development check (Node is not a runtime dependency):
+
+```sh
+node tests/check_sprites.js
+```
+
 ## Local plugin install
 
 Install a self-contained user plugin with Omarchy's supported plugin commands:
@@ -115,7 +126,7 @@ with `omarchy-shell hearth-pet notifications false`.
 
 ## Architecture
 
-- `hearthpet/model.py`, `species.json`: serializable identity, species definitions, personalities, and trick state.
+- `hearthpet/model.py`, `hearthpet/appearance.py`, `species.json`: serializable identity, species definitions, cosmetic identity, personalities, and trick state.
 - `hearthpet/engine.py`: deterministic elapsed-time simulation, actions, care episodes, personality effects, training, and walks.
 - `hearthpet/store.py`: transactional SQLite persistence and notification claims.
 - `hearthpet/presentation.py`: versioned JSON view and Waybar adapter.
@@ -123,7 +134,7 @@ with `omarchy-shell hearth-pet notifications false`.
 - `hearthpet/cli.py`, `pet`: shared CLI/UI command boundary and background stream.
 - `Service.qml`: shell-owned stream process and command responses.
 - `BarWidget.qml`, `PetPanel.qml`, `PetSprite.qml`: native UI.
-- `assets/Dog.js`, `assets/Blob.js`: original code-native dog art and legacy blob art, separate from simulation.
+- `assets/Dog.js`, `assets/Blob.js`, `assets/Coat.js`: original code-native art, semantic coat palettes, and legacy blob art, separate from simulation.
 
 The installed Omarchy 4.0.4-1 uses Quickshell, not Waybar. The user approved
 building for that native bar, with a basic Waybar compatibility adapter.

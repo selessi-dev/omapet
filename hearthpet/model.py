@@ -3,6 +3,7 @@ from dataclasses import asdict, dataclass, field
 import json
 from pathlib import Path
 import uuid
+from .appearance import appearance_for_id, classic_appearance, validate_appearance
 
 SPECIES = json.loads(Path(__file__).with_name("species.json").read_text())
 PERSONALITIES = ("curious", "cozy", "bouncy")
@@ -39,8 +40,10 @@ class Pet:
     reaction_until: float = 0
     last_notification: float = 0
     settings: dict = field(default_factory=lambda: {"notifications": True, "mode": "cozy"})
+    appearance: dict = field(default_factory=classic_appearance)
 
     def __post_init__(self):
+        validate_appearance(self.appearance)
         if self.personality not in PERSONALITIES:
             raise ValueError(f"Unknown personality: {self.personality}")
         if not isinstance(self.training, int) or not 0 <= self.training <= 3:
@@ -58,7 +61,7 @@ class Pet:
             raise ValueError("Name must be 1–40 printable characters")
         pet_id = str(uuid.uuid4())
         return cls(pet_id, name.strip(), species, now, now, personality=personality_for_id(pet_id),
-                   next_attention=now + 3 * 3600)
+                   next_attention=now + 3 * 3600, appearance=appearance_for_id(pet_id))
 
     def to_dict(self):
         return asdict(self)

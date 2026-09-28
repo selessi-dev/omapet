@@ -68,14 +68,24 @@ export after local v0.1 completion, but this is not plugin publication.
 - Original code-native dog starter sprite with a compact side profile, raised
   tail, care overlays, and uniform pixel scaling from available bar/popup space.
   Legacy blob saves retain their existing renderer.
+- Original farm-dog pixel art with compact 16x16 bar art and a more expressive
+  24x24 panel pose: floppy ear, distinct muzzle and nose, separated paws,
+  upright tail, and a curled sleeping pose. Both renderers use uniform scaling
+  and stay within their own grid during every animation frame.
+- Persistent, versioned cosmetic appearance identity for future species: palette
+  and pattern use independent UUID-derived weighted rolls. Honey/solid is
+  common, cocoa/saddle uncommon, and silver/speckled rare. Existing saves load
+  as `classic` without a migration or visual surprise; coats never affect care,
+  growth, personality, or rewards.
 
-43 unit/integration tests pass, including concurrent commands, rollback, corrupt
+48 unit/integration tests pass, including concurrent commands, rollback, corrupt
 saves, newer schema rejection, offline cap, midnight sleep, missed-call deduplication,
 notification claims/delivery, recovery thresholds, offline history ordering, installer
 file/save handling/prerequisites/unsafe paths, backup restore/overwrite protection,
 full CLI history, optional notification launch/failure isolation, deterministic
 personality assignment, fetch behavior/persistence, training/trick state, walk
-behavior/persistence, and dog animation-driving moods.
+behavior/persistence, dog animation-driving moods, weighted cosmetic rarity,
+legacy-save compatibility, and appearance persistence/rollback safety.
 
 ## Runtime-verified in an isolated test harness
 
@@ -199,6 +209,16 @@ behavior/persistence, and dog animation-driving moods.
   -3 cleanliness, and +3 affection change. The installed plugin was restored to
   the active default-dog session afterward. This is interaction evidence, not
   real-time balance evidence.
+- A separate `/tmp` dog session exercised the new 24x24 native panel renderer
+  through IPC wake, walk, fetch, and sleep. Screenshots confirmed the detailed
+  floppy-eared dog, cocoa/saddle coat, fetch prop, and curled sleep pose at
+  panel size; the compact bar renderer remained visible. This was a cosmetic
+  integration check only. The plugin was restored to the active dog session
+  afterward.
+- The active dog session has naturally woken and recorded `BIRTH`, `SLEEP`,
+  `WAKE`, and offline `RETURN`, with no care actions, open calls, or notification
+  claim. Continue observing it through its first natural call before drawing
+  balance conclusions.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
@@ -219,6 +239,10 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
   for save compatibility. Fetch uses one default imaginary ball, training
   teaches one signature trick, and walks have no location or desktop context;
   no thirst, inventory, currency, roaming, or death.
+- Coat colors and patterns are cosmetic groundwork only. The initial weighted
+  pools are intentionally small; future species need art masks rather than a
+  new save-field design. Do not retune rarity or add collection mechanics from
+  this cosmetic slice.
 - Balance values and sleep schedule need real user playtesting and settings later.
 
 ## EXACT NEXT TASK

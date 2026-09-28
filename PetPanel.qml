@@ -32,6 +32,7 @@ Column {
             anchors.centerIn: parent
             width: 108; height: 108
             species: root.pet ? root.pet.species : "dog"
+            appearance: root.pet?.appearance ?? null
             mood: root.pet ? root.pet.mood : "sleep"
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (root.service) root.service.care(["pet"]) }
         }

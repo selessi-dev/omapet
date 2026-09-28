@@ -51,6 +51,7 @@ def snapshot(p, history, now, message=None):
         "protocol": 1, "id": p.id, "name": p.name, "species": p.species,
         "age_days": round(max(0, now - p.born_at) / 86400, 2), "stage": p.stage, "personality": p.personality,
         "training": p.training, "trick": p.trick,
+        "appearance": dict(p.appearance),
         "mood": mood, "line": message or line, "sleeping": p.sleeping,
         "needs": {k: round(getattr(p, k), 1) for k in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")},
         "calls": list(p.calls), "history": history, "settings": p.settings,

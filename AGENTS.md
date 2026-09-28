@@ -43,14 +43,15 @@ Read `ROADMAP.md` first. It contains verified status, known gaps, and the exact 
   Snuggle, or Spin trick. Training persists pet progression only; it must never
   become an owner rank, score, currency source, or inventory system.
 - New pets default to the original code-native `dog` species. The legacy `blob`
-  species remains supported for persisted saves. The sprite uses uniform,
-  available-space scaling; keep future art within its 16x16 bounds and never
-  stretch it non-uniformly to fit the bar.
+  species remains supported for persisted saves. The sprite uses 16x16 compact
+  bar art and 24x24 detailed panel art with uniform available-space scaling;
+  keep future art inside its selected grid and never stretch it non-uniformly.
 - The next runtime observation is the dog session reaching its first natural
   call: record its notification, persisted history, and UI state. Do not tune
   balance from a single observation. At the last non-care status check, Biscuit
-  was a sleeping bouncy baby dog with only `BIRTH` and `SLEEP` in history and no
-  open calls; leave the database untouched until that observation.
+  was an awake bouncy baby dog with `BIRTH`, `SLEEP`, `WAKE`, and `RETURN` in
+  history, no open calls, and no notification claim; leave the database untouched
+  until that observation.
 - The optional `walk` action is transactional and expressive, with bounded
   companionship benefits and small energy, hunger, and cleanliness costs. It
   has no desktop-context integration, owner ranking, inventory, currency, or

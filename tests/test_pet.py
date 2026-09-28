@@ -510,6 +510,8 @@ printf '%s\\n' "$*" >> "$HOME/commands"
             self.assertTrue((plugin / "hearthpet/engine.py").is_file())
             self.assertTrue((plugin / "assets/Blob.js").is_file())
             self.assertTrue((plugin / "assets/Dog.js").is_file())
+            self.assertTrue((plugin / "assets/Coat.js").is_file())
+            self.assertTrue((plugin / "hearthpet/appearance.py").is_file())
             self.assertFalse((plugin / "hearthpet/__pycache__").exists())
             self.assertNotIn(str(project), (plugin / "Service.qml").read_text())
             subprocess.run([plugin / "pet", "--db", str(database), "status"], env=env,
