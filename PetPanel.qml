@@ -55,7 +55,7 @@ Column {
         width: parent.width
         columns: 3; spacing: 6
         Repeater {
-            model: [ ["feed", "Feed"], ["treat", "Treat"], ["pet", "Pet"], ["play", "Play"], ["fetch", "Fetch"],
+            model: [ ["feed", "Feed"], ["treat", "Treat"], ["pet", "Pet"], ["play", "Play"], ["fetch", "Fetch"], ["walk", "Walk"],
                      ["clean", "Wash"], ["medicine", "Medicine"], [root.pet?.sleeping ? "wake" : "sleep", root.pet?.sleeping ? "Wake" : "Sleep"], ["history", "Memories"] ]
             Button {
                 required property var modelData

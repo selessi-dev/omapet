@@ -15,6 +15,7 @@ Requires Python 3.10+ with SQLite (tested with system Python 3.14.7). No pip dep
 ./pet pet
 ./pet play
 ./pet fetch
+./pet walk
 ./pet train
 ./pet clean
 ./pet sleep
@@ -38,7 +39,9 @@ background need rates. Fetch uses the pet's default imaginary ball, so it does
 not introduce an inventory or currency system. Three cooldown-spaced `train`
 sessions teach the pet its intrinsic signature trick: Inspect, Snuggle, or Spin.
 Later training actions let it perform that trick; this is pet progression, not
-an owner score.
+an owner score. `walk` is an optional shared loop with bounded companionship
+benefits and small energy, hunger, and cleanliness costs; it has no location,
+desktop context, inventory, or currency state.
 The default save is `$XDG_STATE_HOME/hearth-pet/pet.sqlite3`, falling back to
 `~/.local/state/hearth-pet/pet.sqlite3`. To experiment without creating your real pet:
 
@@ -113,7 +116,7 @@ with `omarchy-shell hearth-pet notifications false`.
 ## Architecture
 
 - `hearthpet/model.py`, `species.json`: serializable identity, species definitions, personalities, and trick state.
-- `hearthpet/engine.py`: deterministic elapsed-time simulation, actions, care episodes, personality effects, and training.
+- `hearthpet/engine.py`: deterministic elapsed-time simulation, actions, care episodes, personality effects, training, and walks.
 - `hearthpet/store.py`: transactional SQLite persistence and notification claims.
 - `hearthpet/presentation.py`: versioned JSON view and Waybar adapter.
 - `hearthpet/notifications.py`: optional freedesktop notifications.

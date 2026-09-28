@@ -9,7 +9,7 @@ from .model import SIGNATURE_TRICKS, SPECIES
 HOUR = 3600
 STEP = 60
 OFFLINE_CAP = 8 * HOUR
-ACTIONS = ("feed", "treat", "pet", "play", "fetch", "train", "clean", "medicine", "sleep", "wake")
+ACTIONS = ("feed", "treat", "pet", "play", "fetch", "walk", "train", "clean", "medicine", "sleep", "wake")
 
 PERSONALITY = {
     "curious": {
@@ -17,6 +17,7 @@ PERSONALITY = {
         "pet": "leans into your hand, then looks for the next interesting thing.",
         "play": "chases the ball under the desk and returns with a proud wiggle.",
         "fetch": "dashes after the imaginary ball and drops it at your feet.",
+        "walk": "follows every interesting scent along the way.",
         "practice": "studies a suspicious pixel with great concentration.",
         "perform": "inspects the room with a very serious little nod.",
         "fetch_effect": (16, -8, 3, 3 * HOUR),
@@ -26,6 +27,7 @@ PERSONALITY = {
         "pet": "melts into your hand with a content little sigh.",
         "play": "rolls the ball closer, hoping you will stay a while.",
         "fetch": "pads after the imaginary ball and brings it back gently.",
+        "walk": "stays close beside you for a quiet little loop.",
         "practice": "settles in close and practices a gentle cuddle pose.",
         "perform": "offers a warm little snuggle and waits happily.",
         "fetch_effect": (12, -6, 4, 5 * HOUR),
@@ -35,6 +37,7 @@ PERSONALITY = {
         "pet": "bounces in place and asks for another pat.",
         "play": "zooms after the ball and skids back with a grin.",
         "fetch": "rockets after the imaginary ball and races it back.",
+        "walk": "sets off at a bouncy trot, ready to explore.",
         "practice": "springs up, trying to land a perfect tiny spin.",
         "perform": "spins in place with an extra bounce at the end.",
         "fetch_effect": (20, -12, 2, 2 * HOUR),
@@ -166,6 +169,7 @@ def act(p, action, now):
         "pet": PERSONALITY[p.personality]["pet"],
         "play": PERSONALITY[p.personality]["play"],
         "fetch": PERSONALITY[p.personality]["fetch"],
+        "walk": PERSONALITY[p.personality]["walk"],
         "train": PERSONALITY[p.personality]["practice"],
         "clean": "shakes off the bubbles. Sparkling!",
         "medicine": "takes a little medicine and settles down.",
@@ -206,6 +210,16 @@ def act(p, action, now):
         p.affection += affection
         answer(p, events, now, "attention")
         p.next_attention = now + attention_delay
+    elif action == "walk":
+        if p.energy < 20:
+            return events, f"{p.name} needs more energy before a walk."
+        p.happiness += 14
+        p.energy -= 8
+        p.hunger += 4
+        p.cleanliness -= 3
+        p.affection += 3
+        answer(p, events, now, "attention")
+        p.next_attention = now + 4 * HOUR
     elif action == "train":
         if p.energy < 20:
             return events, f"{p.name} needs more energy before practicing a trick."
@@ -243,8 +257,8 @@ def act(p, action, now):
         p.sleeping = False
     clamp(p)
     resolve_satisfied_calls(p, events, now)
-    p.cooldowns[action] = now + {"treat": 1800, "medicine": 4 * HOUR, "play": 120, "fetch": 180, "train": 15 * 60, "pet": 60}.get(action, 10)
-    p.reaction = {"feed": "eat", "treat": "eat", "pet": "happy", "play": "play", "fetch": "fetch", "train": "trick", "clean": "happy"}.get(action, "idle")
+    p.cooldowns[action] = now + {"treat": 1800, "medicine": 4 * HOUR, "play": 120, "fetch": 180, "walk": 10 * 60, "train": 15 * 60, "pet": 60}.get(action, 10)
+    p.reaction = {"feed": "eat", "treat": "eat", "pet": "happy", "play": "play", "fetch": "fetch", "walk": "walk", "train": "trick", "clean": "happy"}.get(action, "idle")
     p.reaction_until = now + 12
     message = f"{p.name} {messages[action]}"
     event(events, now, "ACTION", message, action)

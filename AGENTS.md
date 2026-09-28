@@ -48,8 +48,10 @@ Read `ROADMAP.md` first. It contains verified status, known gaps, and the exact 
   stretch it non-uniformly to fit the bar.
 - The next runtime observation is the dog session reaching its first natural
   call: record its notification, persisted history, and UI state. Do not tune
-  balance from a single observation.
-- The next implementation task is a narrow, optional walk interaction. Keep it
-  transactional and expressive, without desktop-context integration, ranking
-  the owner, or bundling inventory, currency, or room mechanics into the same
-  change.
+  balance from a single observation. At the last non-care status check, Biscuit
+  was a sleeping bouncy baby dog with only `BIRTH` and `SLEEP` in history and no
+  open calls; leave the database untouched until that observation.
+- The optional `walk` action is transactional and expressive, with bounded
+  companionship benefits and small energy, hunger, and cleanliness costs. It
+  has no desktop-context integration, owner ranking, inventory, currency, or
+  room mechanics.

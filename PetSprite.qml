@@ -31,6 +31,7 @@ Canvas {
         c.translate(0, bob)
         if (mood === "trick") c.translate([-1, 0, 1][frame % 3], 0)
         if (species === "dog" && mood === "fetch") c.translate(frame % 2, 0)
+        if (species === "dog" && mood === "walk") c.translate(frame % 4 < 2 ? 0 : 1, 0)
         const dog = species === "dog"
         const coat = mood === "sick" ? "#aabd8b" : "#9b6b4a"
         const white = mood === "sick" ? "#d5dfc4" : "#eee1c7"
@@ -58,6 +59,10 @@ Canvas {
                 c.fillRect(frame % 2 ? 4 : 10, 11, 2, 2)
                 c.fillStyle = white
                 c.fillRect(frame % 2 ? 4 : 10, 13, 2, 1)
+            }
+            if (mood === "walk") {
+                c.fillStyle = coat
+                c.fillRect(frame % 2 ? 6 : 11, 12, 2, 1)
             }
         } else c.fillStyle = ink
         if (!dog) {

@@ -13,6 +13,12 @@ TRICK_LINES = {
     "spin": "A tiny spin lands with perfect enthusiasm.",
 }
 
+WALK_LINES = {
+    "curious": "Following every interesting scent together.",
+    "cozy": "A quiet loop, staying close together.",
+    "bouncy": "Trotting along with an eager little bounce.",
+}
+
 
 def snapshot(p, history, now, message=None):
     if p.sleeping:
@@ -21,7 +27,12 @@ def snapshot(p, history, now, message=None):
         mood, line = "sick", "Feeling a little wobbly. Some care would help."
     elif now < p.reaction_until:
         mood = p.reaction
-        line = TRICK_LINES[p.trick] if p.reaction == "trick" and p.trick else REACTION_LINES[p.personality]
+        if p.reaction == "trick" and p.trick:
+            line = TRICK_LINES[p.trick]
+        elif p.reaction == "walk":
+            line = WALK_LINES[p.personality]
+        else:
+            line = REACTION_LINES[p.personality]
     elif p.hunger >= 65:
         mood, line = "hungry", "A tiny tummy rumble."
     elif p.cleanliness <= 30:

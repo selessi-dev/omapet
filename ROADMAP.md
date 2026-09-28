@@ -61,17 +61,21 @@ export after local v0.1 completion, but this is not plugin publication.
 - Persistent three-session personality-signature trick training. `train` teaches
   Inspect, Snuggle, or Spin, then performs the learned trick; it has no owner
   rank, currency, inventory, or background-rate effect.
+- Optional `walk` action with personality-specific wording, bounded companionship
+  benefits, a ten-minute cooldown, attention recovery, native IPC, CLI, popup
+  control, and dog walking reaction. It adds no location, desktop context,
+  inventory, currency, room, or owner-rank state.
 - Original code-native dog starter sprite with a compact side profile, raised
   tail, care overlays, and uniform pixel scaling from available bar/popup space.
   Legacy blob saves retain their existing renderer.
 
-40 unit/integration tests pass, including concurrent commands, rollback, corrupt
+43 unit/integration tests pass, including concurrent commands, rollback, corrupt
 saves, newer schema rejection, offline cap, midnight sleep, missed-call deduplication,
 notification claims/delivery, recovery thresholds, offline history ordering, installer
 file/save handling/prerequisites/unsafe paths, backup restore/overwrite protection,
 full CLI history, optional notification launch/failure isolation, deterministic
-personality assignment, fetch behavior/persistence, training/trick state, and
-dog animation-driving moods.
+personality assignment, fetch behavior/persistence, training/trick state, walk
+behavior/persistence, and dog animation-driving moods.
 
 ## Runtime-verified in an isolated test harness
 
@@ -189,6 +193,12 @@ dog animation-driving moods.
   tail wag, fetch stride, trick wobble, and tucked sleep tail remain inside the
   16x16 uniform-scaling bounds. The installed plugin now runs a clean fresh dog
   session while the passive blob save remains untouched.
+- A fresh isolated cozy dog was installed with the walk interaction and received
+  native IPC `care walk`. It persisted the `walk` action, renderer mood, cozy
+  wording, no open calls, and the expected 14 happiness, -8 energy, +4 hunger,
+  -3 cleanliness, and +3 affection change. The installed plugin was restored to
+  the active default-dog session afterward. This is interaction evidence, not
+  real-time balance evidence.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
@@ -206,14 +216,14 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
   effect on background need rates, growth, or other numerical care actions.
 - Growth is age-based; history-influenced evolution is not implemented.
 - One original dog starter species is available; legacy blob art remains only
-  for save compatibility. Fetch uses one default imaginary ball and training
-  teaches one signature trick; no thirst, inventory, currency, walks, roaming,
-  or death.
+  for save compatibility. Fetch uses one default imaginary ball, training
+  teaches one signature trick, and walks have no location or desktop context;
+  no thirst, inventory, currency, roaming, or death.
 - Balance values and sleep schedule need real user playtesting and settings later.
 
 ## EXACT NEXT TASK
 
-**Build the next narrow v0.2 interaction while passive v0.1 observation continues.**
+**Continue passive v0.1 observation while validating the completed v0.2 interactions.**
 
 1. Read `AGENTS.md`, this roadmap, and inspect the current installer/README.
 2. Leave the installed native plugin on
@@ -221,16 +231,17 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
    Record the notification, persisted history, and UI state; do not issue care
    actions or speculative-tune values. The passive blob observation remains
    preserved separately as background balance evidence.
-3. Implement a small optional walk interaction. Keep it expressive and
-   pet-centered; do not add desktop-context integration, owner ranking,
-   inventory, currency, or room state in the same change.
+3. The narrow optional `walk` interaction is implemented. Exercise it only on
+   a separate `/tmp` save through the native IPC path, then restore the active
+   dog session. Keep it free of desktop context, owner ranking, inventory,
+   currency, and room state.
 4. If a focused desktop regression check is needed, use a separate `/tmp`
    save and explicit minute-by-minute `Store.transact` timestamps. Restore the
    active dog session database immediately after the check, and label its result
    as deterministic integration evidence rather than balance evidence.
 5. Keep distribution local. Do not add a Git remote or publish
-   `local.hearth-pet`; do not broaden the selected v0.2 slice beyond walks into
-   inventory, currency, or room mechanics. A reviewed GitHub source export is
+   `local.hearth-pet`; do not broaden the selected v0.2 slice into inventory,
+   currency, or room mechanics. A reviewed GitHub source export is
    an option only after local v0.1 completion.
 6. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
    and update this roadmap after meaningful observations.
@@ -242,9 +253,9 @@ Do not ask them to repeat that decision. Keep v0.2 interactions narrow.
 
 - v0.1 completion: tested native pet, notifications, installation/removal, care
   balancing, documentation, simple save backup/export.
-- v0.2: personality effects, default-ball fetch, and signature trick training
-  are complete. Next: a small optional walk, then deliberate designs for
-  inventory/currency and a small room.
+- v0.2: personality effects, default-ball fetch, signature trick training, and
+  an optional walk are complete. Next: deliberate designs for inventory/currency
+  and a small room.
 - v0.3: compositor/idle context adapters, click-through roaming, window platforms,
   workspace reactions, mouse interaction, fullscreen/lock suppression, music/game cues.
 - v0.4: history-influenced evolution, hidden conditions, collectibles, shop, species,

@@ -200,6 +200,33 @@ class SimulationTests(unittest.TestCase):
         self.assertIn("still enjoying", message)
         self.assertEqual(pet.happiness, happiness)
 
+    def test_walk_recovers_attention_with_bounded_costs(self):
+        pet = Pet.create(NOW)
+        pet.calls["attention"] = {"opened_at": NOW, "deadline": NOW + HOUR, "missed": False}
+        events, message = act(pet, "walk", NOW)
+        self.assertIn(PERSONALITY[pet.personality]["walk"], message)
+        self.assertEqual((pet.happiness, pet.energy, pet.hunger, pet.cleanliness, pet.affection),
+                         (89, 77, 24, 87, 18))
+        self.assertEqual(pet.next_attention, NOW + 4 * HOUR)
+        self.assertNotIn("attention", pet.calls)
+        self.assertTrue(any(event["kind"] == "CARE_SUCCESS" for event in events))
+
+    def test_walk_respects_sleep_energy_and_cooldown(self):
+        pet = Pet.create(NOW)
+        pet.sleeping = True
+        _, message = act(pet, "walk", NOW)
+        self.assertIn("asleep", message)
+        pet.sleeping = False
+        pet.energy = 19
+        _, message = act(pet, "walk", NOW)
+        self.assertIn("more energy", message)
+        pet.energy = 85
+        act(pet, "walk", NOW)
+        happiness = pet.happiness
+        _, message = act(pet, "walk", NOW + 1)
+        self.assertIn("still enjoying", message)
+        self.assertEqual(pet.happiness, happiness)
+
     def test_training_learns_and_performs_signature_tricks(self):
         for personality, trick in SIGNATURE_TRICKS.items():
             with self.subTest(personality=personality):
@@ -236,6 +263,8 @@ class SimulationTests(unittest.TestCase):
         self.assertEqual(pet.species, "dog")
         act(pet, "fetch", NOW)
         self.assertEqual(snapshot(pet, [], NOW)["mood"], "fetch")
+        act(pet, "walk", NOW)
+        self.assertEqual(snapshot(pet, [], NOW)["mood"], "walk")
         for session in range(3):
             act(pet, "train", NOW + session * 15 * 60)
         self.assertEqual(snapshot(pet, [], NOW + 30 * 60)["mood"], "trick")
@@ -291,6 +320,13 @@ class StorageTests(unittest.TestCase):
         data = json.loads(result.stdout)
         self.assertIn(data["personality"], PERSONALITIES)
         self.assertEqual(data["history"][0]["need"], "fetch")
+
+    def test_walk_persists_through_cli(self):
+        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "walk"],
+                                text=True, capture_output=True, check=True)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["mood"], "walk")
+        self.assertEqual(data["history"][0]["need"], "walk")
 
     def test_training_persists_and_cli_exposes_trick_state(self):
         self.store.transact(NOW)
