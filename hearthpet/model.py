@@ -6,6 +6,7 @@ import uuid
 
 SPECIES = json.loads(Path(__file__).with_name("species.json").read_text())
 PERSONALITIES = ("curious", "cozy", "bouncy")
+SIGNATURE_TRICKS = {"curious": "inspect", "cozy": "snuggle", "bouncy": "spin"}
 
 
 def personality_for_id(pet_id):
@@ -26,6 +27,8 @@ class Pet:
     affection: float = 15
     stage: str = "baby"
     personality: str = "curious"
+    training: int = 0
+    trick: str = ""
     sleeping: bool = False
     sleep_until: float = 0
     awake_until: float = 0
@@ -40,9 +43,15 @@ class Pet:
     def __post_init__(self):
         if self.personality not in PERSONALITIES:
             raise ValueError(f"Unknown personality: {self.personality}")
+        if not isinstance(self.training, int) or not 0 <= self.training <= 3:
+            raise ValueError("Training progress must be between 0 and 3")
+        if self.trick not in ("", SIGNATURE_TRICKS[self.personality]):
+            raise ValueError(f"Unknown trick: {self.trick}")
+        if (self.training == 3) != bool(self.trick):
+            raise ValueError("Completed training must have its signature trick")
 
     @classmethod
-    def create(cls, now, name="Biscuit", species="blob"):
+    def create(cls, now, name="Biscuit", species="dog"):
         if species not in SPECIES:
             raise ValueError(f"Unknown species: {species}")
         if not name.strip() or len(name) > 40 or any(ord(c) < 32 for c in name):

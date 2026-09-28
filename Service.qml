@@ -37,7 +37,7 @@ Item {
         action.running = true
     }
     function requestCare(actionName) {
-        if (["feed", "treat", "pet", "play", "fetch", "clean", "medicine", "sleep", "wake"].indexOf(actionName) < 0 || action.running)
+        if (["feed", "treat", "pet", "play", "fetch", "train", "clean", "medicine", "sleep", "wake"].indexOf(actionName) < 0 || action.running)
             return false
         care([actionName])
         return true

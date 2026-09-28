@@ -31,6 +31,7 @@ Column {
         PetSprite {
             anchors.centerIn: parent
             width: 108; height: 108
+            species: root.pet ? root.pet.species : "dog"
             mood: root.pet ? root.pet.mood : "sleep"
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (root.service) root.service.care(["pet"]) }
         }
@@ -69,6 +70,12 @@ Column {
                 }
             }
         }
+    }
+    Button {
+        width: parent.width
+        text: root.pet?.trick ? "Show " + root.pet.trick : "Practice trick (" + (root.pet?.training || 0) + "/3)"
+        enabled: root.pet !== null && !root.service?.busy
+        onClicked: root.service.care(["train"])
     }
     Column {
         width: parent.width

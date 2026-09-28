@@ -7,6 +7,12 @@ REACTION_LINES = {
     "bouncy": "Again! Again! That was the best.",
 }
 
+TRICK_LINES = {
+    "inspect": "A very serious inspection is underway.",
+    "snuggle": "A practiced snuggle, warm and proud.",
+    "spin": "A tiny spin lands with perfect enthusiasm.",
+}
+
 
 def snapshot(p, history, now, message=None):
     if p.sleeping:
@@ -14,7 +20,8 @@ def snapshot(p, history, now, message=None):
     elif p.health <= 50:
         mood, line = "sick", "Feeling a little wobbly. Some care would help."
     elif now < p.reaction_until:
-        mood, line = p.reaction, REACTION_LINES[p.personality]
+        mood = p.reaction
+        line = TRICK_LINES[p.trick] if p.reaction == "trick" and p.trick else REACTION_LINES[p.personality]
     elif p.hunger >= 65:
         mood, line = "hungry", "A tiny tummy rumble."
     elif p.cleanliness <= 30:
@@ -32,6 +39,7 @@ def snapshot(p, history, now, message=None):
     return {
         "protocol": 1, "id": p.id, "name": p.name, "species": p.species,
         "age_days": round(max(0, now - p.born_at) / 86400, 2), "stage": p.stage, "personality": p.personality,
+        "training": p.training, "trick": p.trick,
         "mood": mood, "line": message or line, "sleeping": p.sleeping,
         "needs": {k: round(getattr(p, k), 1) for k in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")},
         "calls": list(p.calls), "history": history, "settings": p.settings,

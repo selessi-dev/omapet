@@ -22,14 +22,15 @@ Read `ROADMAP.md` first. It contains verified status, known gaps, and the exact 
 
 ## Current handoff
 
-- The installed plugin is intentionally back on
-  `/tmp/hearth-pet-session-playtest.sqlite3` for passive observation. Do not
+- The installed plugin intentionally runs the fresh default-dog session at
+  `/tmp/hearth-pet-dog-default-session.sqlite3`. The passive blob observation
+  remains preserved at `/tmp/hearth-pet-session-playtest.sqlite3`; do not
   replace it or issue care actions unless conducting a separately documented
   isolated test.
 - A fast-forwarded desktop notification test must use a new `/tmp` database,
   advance only through `Store.transact` with explicit one-minute timestamps,
-  and restore the passive database through `./hearth-install install --replace
-  --db /tmp/hearth-pet-session-playtest.sqlite3` afterward.
+  and restore the active dog database through `./hearth-install install --replace
+  --db /tmp/hearth-pet-dog-default-session.sqlite3` afterward.
 - The complete accelerated wake path is verified: an eight-hour manual sleep
   reached `WAKE`, opened attention at the current timestamp, was claimed by the
   native stream, and was resolved through native IPC. Treat this as integration
@@ -38,9 +39,17 @@ Read `ROADMAP.md` first. It contains verified status, known gaps, and the exact 
   plus the default-ball `fetch` action. Personality changes interaction wording
   and fetch outcomes only; do not add inventory, currency, room state, or an
   owner score as part of this slice.
-- The next runtime observation is the sleeping session waking into the next
-  daytime window: record its first natural call/notification, persisted
-  history, and UI state. Do not tune balance from a single observation.
-- The next implementation task is a narrow training/trick loop. Keep it
-  transactional and expressive, without ranking the owner or bundling walks,
-  inventory, currency, or room mechanics into the same change.
+- Three cooldown-spaced `train` actions teach the personality-signature Inspect,
+  Snuggle, or Spin trick. Training persists pet progression only; it must never
+  become an owner rank, score, currency source, or inventory system.
+- New pets default to the original code-native `dog` species. The legacy `blob`
+  species remains supported for persisted saves. The sprite uses uniform,
+  available-space scaling; keep future art within its 16x16 bounds and never
+  stretch it non-uniformly to fit the bar.
+- The next runtime observation is the dog session reaching its first natural
+  call: record its notification, persisted history, and UI state. Do not tune
+  balance from a single observation.
+- The next implementation task is a narrow, optional walk interaction. Keep it
+  transactional and expressive, without desktop-context integration, ranking
+  the owner, or bundling inventory, currency, or room mechanics into the same
+  change.

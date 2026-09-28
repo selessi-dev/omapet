@@ -11,8 +11,8 @@ import unittest
 from unittest import mock
 from uuid import UUID
 
-from hearthpet.engine import advance, act, HOUR
-from hearthpet.model import PERSONALITIES, Pet, personality_for_id
+from hearthpet.engine import PERSONALITY, advance, act, HOUR
+from hearthpet.model import PERSONALITIES, SIGNATURE_TRICKS, Pet, personality_for_id
 from hearthpet.notifications import send
 from hearthpet.presentation import snapshot, waybar
 from hearthpet.store import Store
@@ -147,6 +147,8 @@ class SimulationTests(unittest.TestCase):
         for kwargs in ({"species": "dragon"}, {"name": ""}, {"name": "x\ny"}):
             with self.assertRaises(ValueError):
                 Pet.create(NOW, **kwargs)
+        self.assertEqual(Pet.create(NOW).species, "dog")
+        self.assertEqual(Pet.create(NOW, species="blob").species, "blob")
 
     def test_personality_is_deterministic_and_validated(self):
         ids = ("00000000-0000-0000-0000-000000000000",
@@ -156,8 +158,15 @@ class SimulationTests(unittest.TestCase):
         with mock.patch("hearthpet.model.uuid.uuid4", return_value=UUID(ids[1])):
             self.assertEqual(Pet.create(NOW).personality, "cozy")
         pet = Pet.create(NOW)
+        self.assertEqual((pet.training, pet.trick), (0, ""))
         with self.assertRaises(ValueError):
             Pet(**(pet.to_dict() | {"personality": "unknown"}))
+        with self.assertRaises(ValueError):
+            Pet(**(pet.to_dict() | {"training": 4}))
+        with self.assertRaises(ValueError):
+            Pet(**(pet.to_dict() | {"trick": "spin"}))
+        with self.assertRaises(ValueError):
+            Pet(**(pet.to_dict() | {"training": 3}))
 
     def test_fetch_personality_effects_and_attention_recovery(self):
         effects = {
@@ -191,13 +200,57 @@ class SimulationTests(unittest.TestCase):
         self.assertIn("still enjoying", message)
         self.assertEqual(pet.happiness, happiness)
 
+    def test_training_learns_and_performs_signature_tricks(self):
+        for personality, trick in SIGNATURE_TRICKS.items():
+            with self.subTest(personality=personality):
+                pet = Pet.create(NOW)
+                pet.personality = personality
+                events = []
+                for session in range(3):
+                    new_events, _ = act(pet, "train", NOW + session * 15 * 60)
+                    events.extend(new_events)
+                self.assertEqual((pet.training, pet.trick), (3, trick))
+                self.assertTrue(any(event["kind"] == "TRICK_LEARNED" for event in events))
+                happiness, energy, affection = pet.happiness, pet.energy, pet.affection
+                _, message = act(pet, "train", NOW + 45 * 60)
+                self.assertIn(PERSONALITY[personality]["perform"], message)
+                self.assertEqual((pet.happiness, pet.energy, pet.affection),
+                                 (happiness + 6, energy - 3, affection + 2))
+
+    def test_training_respects_sleep_energy_and_cooldown(self):
+        pet = Pet.create(NOW)
+        pet.sleeping = True
+        _, message = act(pet, "train", NOW)
+        self.assertIn("asleep", message)
+        pet.sleeping = False
+        pet.energy = 19
+        _, message = act(pet, "train", NOW)
+        self.assertIn("more energy", message)
+        pet.energy = 85
+        act(pet, "train", NOW)
+        _, message = act(pet, "train", NOW + 1)
+        self.assertIn("still enjoying", message)
+
+    def test_dog_animation_moods_follow_interactions(self):
+        pet = Pet.create(NOW)
+        self.assertEqual(pet.species, "dog")
+        act(pet, "fetch", NOW)
+        self.assertEqual(snapshot(pet, [], NOW)["mood"], "fetch")
+        for session in range(3):
+            act(pet, "train", NOW + session * 15 * 60)
+        self.assertEqual(snapshot(pet, [], NOW + 30 * 60)["mood"], "trick")
+        act(pet, "sleep", NOW + 30 * 60 + 1)
+        self.assertEqual(snapshot(pet, [], NOW + 30 * 60 + 1)["mood"], "sleep")
+
     def test_waybar_escapes_user_text(self):
         p = Pet.create(NOW, "<Biscuit>")
         self.assertIn("&lt;Biscuit&gt;", waybar(snapshot(p, [], NOW))["tooltip"])
 
     def test_snapshot_exposes_personality(self):
         pet = Pet.create(NOW)
-        self.assertEqual(snapshot(pet, [], NOW)["personality"], pet.personality)
+        data = snapshot(pet, [], NOW)
+        self.assertEqual(data["personality"], pet.personality)
+        self.assertEqual((data["training"], data["trick"]), (0, ""))
 
 
 class StorageTests(unittest.TestCase):
@@ -238,6 +291,17 @@ class StorageTests(unittest.TestCase):
         data = json.loads(result.stdout)
         self.assertIn(data["personality"], PERSONALITIES)
         self.assertEqual(data["history"][0]["need"], "fetch")
+
+    def test_training_persists_and_cli_exposes_trick_state(self):
+        self.store.transact(NOW)
+        for session in range(3):
+            pet, history, _, _ = self.store.transact(NOW + session * 15 * 60, action="train")
+        self.assertEqual(pet.trick, SIGNATURE_TRICKS[pet.personality])
+        self.assertTrue(any(event["kind"] == "TRICK_LEARNED" for event in history))
+        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "status"],
+                                text=True, capture_output=True, check=True)
+        data = json.loads(result.stdout)
+        self.assertEqual((data["training"], data["trick"]), (3, pet.trick))
 
     def test_invalid_action_rolls_back(self):
         self.store.transact(NOW)
@@ -409,6 +473,7 @@ printf '%s\\n' "$*" >> "$HOME/commands"
             plugin = home / "config/omarchy/plugins/local.hearth-pet"
             self.assertTrue((plugin / "hearthpet/engine.py").is_file())
             self.assertTrue((plugin / "assets/Blob.js").is_file())
+            self.assertTrue((plugin / "assets/Dog.js").is_file())
             self.assertFalse((plugin / "hearthpet/__pycache__").exists())
             self.assertNotIn(str(project), (plugin / "Service.qml").read_text())
             subprocess.run([plugin / "pet", "--db", str(database), "status"], env=env,

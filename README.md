@@ -15,6 +15,7 @@ Requires Python 3.10+ with SQLite (tested with system Python 3.14.7). No pip dep
 ./pet pet
 ./pet play
 ./pet fetch
+./pet train
 ./pet clean
 ./pet sleep
 ./pet wake
@@ -25,11 +26,19 @@ Requires Python 3.10+ with SQLite (tested with system Python 3.14.7). No pip dep
 ```
 
 Other actions: `treat`, `medicine`. `history` prints the full care journal; the
-popup keeps its recent-memory view short. The first command adopts Biscuit, a pocket blob.
+popup keeps its recent-memory view short. The first command adopts Biscuit, a pocket dog.
+New pets use the original code-native dog sprite. Existing blob saves remain
+valid and keep their blob renderer; no save migration or reset is needed.
+The dog uses bounded pixel animations for idle tail wagging, fetch stride,
+learned tricks, and sleep, all scaled uniformly to the available bar or popup
+space without distortion or clipping.
 Each pet receives a permanent `curious`, `cozy`, or `bouncy` personality from
 its UUID; this changes interaction wording and fetch rewards without changing
 background need rates. Fetch uses the pet's default imaginary ball, so it does
-not introduce an inventory or currency system.
+not introduce an inventory or currency system. Three cooldown-spaced `train`
+sessions teach the pet its intrinsic signature trick: Inspect, Snuggle, or Spin.
+Later training actions let it perform that trick; this is pet progression, not
+an owner score.
 The default save is `$XDG_STATE_HOME/hearth-pet/pet.sqlite3`, falling back to
 `~/.local/state/hearth-pet/pet.sqlite3`. To experiment without creating your real pet:
 
@@ -103,15 +112,15 @@ with `omarchy-shell hearth-pet notifications false`.
 
 ## Architecture
 
-- `hearthpet/model.py`, `species.json`: serializable identity, species definitions, intrinsic personalities.
-- `hearthpet/engine.py`: deterministic elapsed-time simulation, actions, care episodes, personality effects.
+- `hearthpet/model.py`, `species.json`: serializable identity, species definitions, personalities, and trick state.
+- `hearthpet/engine.py`: deterministic elapsed-time simulation, actions, care episodes, personality effects, and training.
 - `hearthpet/store.py`: transactional SQLite persistence and notification claims.
 - `hearthpet/presentation.py`: versioned JSON view and Waybar adapter.
 - `hearthpet/notifications.py`: optional freedesktop notifications.
 - `hearthpet/cli.py`, `pet`: shared CLI/UI command boundary and background stream.
 - `Service.qml`: shell-owned stream process and command responses.
 - `BarWidget.qml`, `PetPanel.qml`, `PetSprite.qml`: native UI.
-- `assets/Blob.js`: original code-native pixel placeholder, separate from simulation.
+- `assets/Dog.js`, `assets/Blob.js`: original code-native dog art and legacy blob art, separate from simulation.
 
 The installed Omarchy 4.0.4-1 uses Quickshell, not Waybar. The user approved
 building for that native bar, with a basic Waybar compatibility adapter.

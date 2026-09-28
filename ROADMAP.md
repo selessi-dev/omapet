@@ -12,17 +12,19 @@ Plugin ID: `local.hearth-pet`. Public packaging is intentionally deferred; keep
 the local namespace until a future publishing decision.
 
 `local.hearth-pet` is enabled as a self-contained user plugin installed from the
-worktree with `./hearth-install install --replace --db /tmp/hearth-pet-session-playtest.sqlite3`.
-It stores its pet at that `/tmp` path, not the normal save path. The installer
-backs up the bar layout before changes and its uninstall path preserves saves. No
-real pet save has been created by development tests. No git remote or public release
-exists. Hearth Pet remains local-only with no Git remote; the user may choose
-a reviewed GitHub source export after local v0.1 completion, but this is not
-plugin publication.
+worktree with `./hearth-install install --replace --db /tmp/hearth-pet-dog-default-session.sqlite3`.
+It stores its fresh default dog at that `/tmp` path, not the normal save path.
+The prior passive blob observation remains preserved at
+`/tmp/hearth-pet-session-playtest.sqlite3`. The installer backs up the bar layout
+before changes and its uninstall path preserves saves. No real pet save has been
+created by development tests. No git remote or public release exists. Hearth Pet
+remains local-only with no Git remote; the user may choose a reviewed GitHub source
+export after local v0.1 completion, but this is not plugin publication.
 
 ## Implemented and tested
 
-- Persistent UUID, name, blob species, age, baby/child/adolescent/adult stages.
+- Persistent UUID, name, default dog and legacy blob species, age,
+  baby/child/adolescent/adult stages.
 - Hunger, happiness, energy, cleanliness, health, affection.
 - Feed, treat, pet, play, wash/clean, medicine, sleep, wake.
 - Real elapsed time, minute-step simulation, timestamp rollback guard.
@@ -56,13 +58,20 @@ plugin publication.
 - Default-ball `fetch` action with bounded personality-specific rewards,
   attention recovery/cadence, native IPC, CLI, JSON, popup control, and sprite
   reaction. No inventory, currency, room, or owner score was added.
+- Persistent three-session personality-signature trick training. `train` teaches
+  Inspect, Snuggle, or Spin, then performs the learned trick; it has no owner
+  rank, currency, inventory, or background-rate effect.
+- Original code-native dog starter sprite with a compact side profile, raised
+  tail, care overlays, and uniform pixel scaling from available bar/popup space.
+  Legacy blob saves retain their existing renderer.
 
-36 unit/integration tests pass, including concurrent commands, rollback, corrupt
+40 unit/integration tests pass, including concurrent commands, rollback, corrupt
 saves, newer schema rejection, offline cap, midnight sleep, missed-call deduplication,
 notification claims/delivery, recovery thresholds, offline history ordering, installer
 file/save handling/prerequisites/unsafe paths, backup restore/overwrite protection,
 full CLI history, optional notification launch/failure isolation, deterministic
-personality assignment, and fetch behavior/persistence.
+personality assignment, fetch behavior/persistence, training/trick state, and
+dog animation-driving moods.
 
 ## Runtime-verified in an isolated test harness
 
@@ -161,6 +170,25 @@ personality assignment, and fetch behavior/persistence.
   personality-specific call; fetch persisted its action, `CARE_SUCCESS`, and
   the expected happiness, energy, and affection changes. The installed plugin
   was restored to the passive session database afterward.
+- An isolated curious-personality training check seeded two valid practice
+  sessions in a new `/tmp` save, then used native IPC `care train` for the third.
+  It persisted `TRICK_LEARNED`, `inspect`, training `3`, and the trick renderer
+  state. The installed plugin was restored to the passive session database.
+- The passive session naturally woke, opened attention, then opened hunger later
+  while unattended. Each reached exactly one missed episode; the persisted state
+  showed hunger at 70.9, attention and hunger calls open, and the live bar in its
+  hungry renderer. No notification toast was captured and no balance values were
+  changed from this one observation.
+- A fresh isolated default-dog save was installed in the native bar. The dog
+  rendered without clipping at the bar's available size; the installed plugin
+  was restored to the passive blob session afterward. Further dog-art review is
+  visual polish, not a simulation change.
+- The dog silhouette was refined to a clear side profile with a projecting head,
+  sloped neck, muzzle, visible eye, separated paws, and raised tail. A fresh
+  isolated dog exercised fetch, trick learning, and sleep through native IPC;
+  tail wag, fetch stride, trick wobble, and tucked sleep tail remain inside the
+  16x16 uniform-scaling bounds. The installed plugin now runs a clean fresh dog
+  session while the passive blob save remains untouched.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
@@ -177,8 +205,10 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 - Personality affects interaction wording and fetch outcomes so far; it has no
   effect on background need rates, growth, or other numerical care actions.
 - Growth is age-based; history-influenced evolution is not implemented.
-- Placeholder species/art only. Fetch uses one default imaginary ball; no thirst,
-  inventory, currency, training, walks, roaming, or death.
+- One original dog starter species is available; legacy blob art remains only
+  for save compatibility. Fetch uses one default imaginary ball and training
+  teaches one signature trick; no thirst, inventory, currency, walks, roaming,
+  or death.
 - Balance values and sleep schedule need real user playtesting and settings later.
 
 ## EXACT NEXT TASK
@@ -187,34 +217,34 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 
 1. Read `AGENTS.md`, this roadmap, and inspect the current installer/README.
 2. Leave the installed native plugin on
-   `/tmp/hearth-pet-session-playtest.sqlite3` through its next daytime wake
-   window. Record the first natural call/notification, persisted history, and
-   UI state; do not issue care actions or speculative-tune values. This is
-   background balance evidence, not a blocker for interaction development.
-3. Implement a small transactional training/trick loop. Keep it expressive and
-   pet-centered; do not introduce owner ranking, walks, inventory, currency, or
-   room state in the same change.
+   `/tmp/hearth-pet-dog-default-session.sqlite3` through its first natural call.
+   Record the notification, persisted history, and UI state; do not issue care
+   actions or speculative-tune values. The passive blob observation remains
+   preserved separately as background balance evidence.
+3. Implement a small optional walk interaction. Keep it expressive and
+   pet-centered; do not add desktop-context integration, owner ranking,
+   inventory, currency, or room state in the same change.
 4. If a focused desktop regression check is needed, use a separate `/tmp`
    save and explicit minute-by-minute `Store.transact` timestamps. Restore the
-   passive session database immediately after the check, and label its result
+   active dog session database immediately after the check, and label its result
    as deterministic integration evidence rather than balance evidence.
 5. Keep distribution local. Do not add a Git remote or publish
-   `local.hearth-pet`; do not broaden the selected v0.2 slice into walks,
+   `local.hearth-pet`; do not broaden the selected v0.2 slice beyond walks into
    inventory, currency, or room mechanics. A reviewed GitHub source export is
    an option only after local v0.1 completion.
 6. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
    and update this roadmap after meaningful observations.
 
 The user approved targeting the installed native bar instead of adding Waybar.
-Do not ask them to repeat that decision. No need to broaden into v0.2 yet.
+Do not ask them to repeat that decision. Keep v0.2 interactions narrow.
 
 ## Later milestones
 
 - v0.1 completion: tested native pet, notifications, installation/removal, care
   balancing, documentation, simple save backup/export.
-- v0.2: personality effects and default-ball fetch are complete. Next: a small
-  training/trick loop, then deliberate designs for walks, inventory/currency,
-  and a small room.
+- v0.2: personality effects, default-ball fetch, and signature trick training
+  are complete. Next: a small optional walk, then deliberate designs for
+  inventory/currency and a small room.
 - v0.3: compositor/idle context adapters, click-through roaming, window platforms,
   workspace reactions, mouse interaction, fullscreen/lock suppression, music/game cues.
 - v0.4: history-influenced evolution, hidden conditions, collectibles, shop, species,

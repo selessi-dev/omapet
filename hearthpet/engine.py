@@ -4,12 +4,12 @@ Hunger rises toward 100; all other needs are better when high. Offline sessions
 are gentle and capped. Calls are episodes, so one ignored meal is one mistake.
 """
 from datetime import datetime
-from .model import SPECIES
+from .model import SIGNATURE_TRICKS, SPECIES
 
 HOUR = 3600
 STEP = 60
 OFFLINE_CAP = 8 * HOUR
-ACTIONS = ("feed", "treat", "pet", "play", "fetch", "clean", "medicine", "sleep", "wake")
+ACTIONS = ("feed", "treat", "pet", "play", "fetch", "train", "clean", "medicine", "sleep", "wake")
 
 PERSONALITY = {
     "curious": {
@@ -17,6 +17,8 @@ PERSONALITY = {
         "pet": "leans into your hand, then looks for the next interesting thing.",
         "play": "chases the ball under the desk and returns with a proud wiggle.",
         "fetch": "dashes after the imaginary ball and drops it at your feet.",
+        "practice": "studies a suspicious pixel with great concentration.",
+        "perform": "inspects the room with a very serious little nod.",
         "fetch_effect": (16, -8, 3, 3 * HOUR),
     },
     "cozy": {
@@ -24,6 +26,8 @@ PERSONALITY = {
         "pet": "melts into your hand with a content little sigh.",
         "play": "rolls the ball closer, hoping you will stay a while.",
         "fetch": "pads after the imaginary ball and brings it back gently.",
+        "practice": "settles in close and practices a gentle cuddle pose.",
+        "perform": "offers a warm little snuggle and waits happily.",
         "fetch_effect": (12, -6, 4, 5 * HOUR),
     },
     "bouncy": {
@@ -31,6 +35,8 @@ PERSONALITY = {
         "pet": "bounces in place and asks for another pat.",
         "play": "zooms after the ball and skids back with a grin.",
         "fetch": "rockets after the imaginary ball and races it back.",
+        "practice": "springs up, trying to land a perfect tiny spin.",
+        "perform": "spins in place with an extra bounce at the end.",
         "fetch_effect": (20, -12, 2, 2 * HOUR),
     },
 }
@@ -160,6 +166,7 @@ def act(p, action, now):
         "pet": PERSONALITY[p.personality]["pet"],
         "play": PERSONALITY[p.personality]["play"],
         "fetch": PERSONALITY[p.personality]["fetch"],
+        "train": PERSONALITY[p.personality]["practice"],
         "clean": "shakes off the bubbles. Sparkling!",
         "medicine": "takes a little medicine and settles down.",
         "sleep": "gets tucked in for a long nap.",
@@ -199,6 +206,25 @@ def act(p, action, now):
         p.affection += affection
         answer(p, events, now, "attention")
         p.next_attention = now + attention_delay
+    elif action == "train":
+        if p.energy < 20:
+            return events, f"{p.name} needs more energy before practicing a trick."
+        if p.trick:
+            p.happiness += 6
+            p.energy -= 3
+            p.affection += 2
+            messages["train"] = PERSONALITY[p.personality]["perform"]
+        else:
+            p.training += 1
+            p.happiness += 4
+            p.energy -= 6
+            p.affection += 1
+            if p.training == 3:
+                p.trick = SIGNATURE_TRICKS[p.personality]
+                event(events, now, "TRICK_LEARNED", f"{p.name} learned to {p.trick}!")
+                messages["train"] = f"learned how to {p.trick}!"
+            else:
+                messages["train"] = f"practices carefully. {p.training}/3 sessions together."
     elif action == "clean":
         p.cleanliness = 100
         answer(p, events, now, "cleanliness")
@@ -217,8 +243,8 @@ def act(p, action, now):
         p.sleeping = False
     clamp(p)
     resolve_satisfied_calls(p, events, now)
-    p.cooldowns[action] = now + {"treat": 1800, "medicine": 4 * HOUR, "play": 120, "fetch": 180, "pet": 60}.get(action, 10)
-    p.reaction = {"feed": "eat", "treat": "eat", "pet": "happy", "play": "play", "fetch": "fetch", "clean": "happy"}.get(action, "idle")
+    p.cooldowns[action] = now + {"treat": 1800, "medicine": 4 * HOUR, "play": 120, "fetch": 180, "train": 15 * 60, "pet": 60}.get(action, 10)
+    p.reaction = {"feed": "eat", "treat": "eat", "pet": "happy", "play": "play", "fetch": "fetch", "train": "trick", "clean": "happy"}.get(action, "idle")
     p.reaction_until = now + 12
     message = f"{p.name} {messages[action]}"
     event(events, now, "ACTION", message, action)
