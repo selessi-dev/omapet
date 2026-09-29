@@ -1,4 +1,5 @@
 """Serializable domain state. Rendering and desktop APIs never enter this layer."""
+from datetime import date
 from dataclasses import asdict, dataclass, field
 import json
 from pathlib import Path
@@ -8,10 +9,89 @@ from .appearance import appearance_for_id, classic_appearance, validate_appearan
 SPECIES = json.loads(Path(__file__).with_name("species.json").read_text())
 PERSONALITIES = ("curious", "cozy", "bouncy")
 SIGNATURE_TRICKS = {"curious": "inspect", "cozy": "snuggle", "bouncy": "spin"}
+ROOM_STYLES = ("sunny", "cozy", "night")
+KEEPSAKES = ("sprig", "teapot", "lamp")
+TOYS = {
+    "ball": {"label": "Ball", "price": 0},
+    "rope": {"label": "Rope", "price": 2},
+    "bell": {"label": "Bell", "price": 3},
+}
+FURNITURE = {
+    "cushion": {"label": "Cushion", "price": 2},
+    "shelf": {"label": "Shelf", "price": 3},
+    "stool": {"label": "Stool", "price": 4},
+}
 
 
 def personality_for_id(pet_id):
     return PERSONALITIES[uuid.UUID(pet_id).int % len(PERSONALITIES)]
+
+
+def default_room():
+    return {"version": 3, "style": "sunny", "keepsake": "none", "furniture": [], "placed": []}
+
+
+def room_for_id(pet_id):
+    return {"version": 3, "style": "sunny", "keepsake": KEEPSAKES[uuid.UUID(pet_id).int % len(KEEPSAKES)],
+            "furniture": [], "placed": []}
+
+
+def normalize_room(value):
+    if not isinstance(value, dict):
+        raise ValueError("Invalid room identity")
+    if type(value.get("version")) is int and value["version"] == 1 and set(value) == {"version", "style"} and value["style"] in ROOM_STYLES:
+        # Version-one hearths gain no new visible object when saved again.
+        value = {"version": 2, "style": value["style"], "keepsake": "none"}
+    if type(value.get("version")) is int and value["version"] == 2 and set(value) == {"version", "style", "keepsake"}:
+        if value["style"] not in ROOM_STYLES:
+            raise ValueError(f"Unknown room style: {value['style']}")
+        if value["keepsake"] not in ("none", *KEEPSAKES):
+            raise ValueError(f"Unknown hearth keepsake: {value['keepsake']}")
+        value = {"version": 3, "style": value["style"], "keepsake": value["keepsake"], "furniture": [], "placed": []}
+    if set(value) != {"version", "style", "keepsake", "furniture", "placed"}:
+        raise ValueError("Invalid room identity")
+    if type(value["version"]) is not int or value["version"] != 3:
+        raise ValueError("Unsupported room version")
+    if value["style"] not in ROOM_STYLES:
+        raise ValueError(f"Unknown room style: {value['style']}")
+    if value["keepsake"] not in ("none", *KEEPSAKES):
+        raise ValueError(f"Unknown hearth keepsake: {value['keepsake']}")
+    if not isinstance(value["furniture"], list) or len(value["furniture"]) != len(set(value["furniture"])):
+        raise ValueError("Room furniture must be unique")
+    if not isinstance(value["placed"], list) or len(value["placed"]) != len(set(value["placed"])):
+        raise ValueError("Placed furniture must be unique")
+    if any(item not in FURNITURE for item in value["furniture"]) or any(item not in value["furniture"] for item in value["placed"]):
+        raise ValueError("Unknown or unowned room furniture")
+    return {"version": 3, "style": value["style"], "keepsake": value["keepsake"],
+            "furniture": list(value["furniture"]), "placed": list(value["placed"])}
+
+
+def default_inventory():
+    return {"version": 1, "buttons": 0, "items": ["ball"], "selected": "ball", "last_button_day": ""}
+
+
+def normalize_inventory(value):
+    if not isinstance(value, dict) or set(value) != {"version", "buttons", "items", "selected", "last_button_day"}:
+        raise ValueError("Invalid inventory")
+    if type(value["version"]) is not int or value["version"] != 1:
+        raise ValueError("Unsupported inventory version")
+    if type(value["buttons"]) is not int or not 0 <= value["buttons"] <= 99:
+        raise ValueError("Inventory buttons must be between 0 and 99")
+    if not isinstance(value["items"], list) or not value["items"] or len(value["items"]) != len(set(value["items"])):
+        raise ValueError("Inventory items must be unique")
+    if "ball" not in value["items"] or any(item not in TOYS for item in value["items"]):
+        raise ValueError("Unknown inventory item")
+    if value["selected"] not in value["items"]:
+        raise ValueError("Selected inventory item is not owned")
+    if not isinstance(value["last_button_day"], str):
+        raise ValueError("Invalid button reward day")
+    if value["last_button_day"]:
+        try:
+            date.fromisoformat(value["last_button_day"])
+        except ValueError as exc:
+            raise ValueError("Invalid button reward day") from exc
+    return {"version": 1, "buttons": value["buttons"], "items": list(value["items"]),
+            "selected": value["selected"], "last_button_day": value["last_button_day"]}
 
 @dataclass
 class Pet:
@@ -38,12 +118,17 @@ class Pet:
     cooldowns: dict = field(default_factory=dict)
     reaction: str = "idle"
     reaction_until: float = 0
+    walk_until: float = 0
     last_notification: float = 0
     settings: dict = field(default_factory=lambda: {"notifications": True, "mode": "cozy"})
     appearance: dict = field(default_factory=classic_appearance)
+    room: dict = field(default_factory=default_room)
+    inventory: dict = field(default_factory=default_inventory)
 
     def __post_init__(self):
         validate_appearance(self.appearance)
+        self.room = normalize_room(self.room)
+        self.inventory = normalize_inventory(self.inventory)
         if self.personality not in PERSONALITIES:
             raise ValueError(f"Unknown personality: {self.personality}")
         if not isinstance(self.training, int) or not 0 <= self.training <= 3:
@@ -52,6 +137,8 @@ class Pet:
             raise ValueError(f"Unknown trick: {self.trick}")
         if (self.training == 3) != bool(self.trick):
             raise ValueError("Completed training must have its signature trick")
+        if isinstance(self.walk_until, bool) or not isinstance(self.walk_until, (int, float)) or self.walk_until < 0:
+            raise ValueError("Invalid visual walk deadline")
 
     @classmethod
     def create(cls, now, name="Biscuit", species="dog"):
@@ -61,7 +148,7 @@ class Pet:
             raise ValueError("Name must be 1–40 printable characters")
         pet_id = str(uuid.uuid4())
         return cls(pet_id, name.strip(), species, now, now, personality=personality_for_id(pet_id),
-                   next_attention=now + 3 * 3600, appearance=appearance_for_id(pet_id))
+                   next_attention=now + 3 * 3600, appearance=appearance_for_id(pet_id), room=room_for_id(pet_id))
 
     def to_dict(self):
         return asdict(self)

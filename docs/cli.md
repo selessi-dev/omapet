@@ -1,0 +1,108 @@
+# Hearth Pet CLI
+
+All commands use the same transactional SQLite boundary as the popup and native
+IPC. A command either completes with its events and state saved together, or it
+fails without replacing the save.
+
+## Invocation
+
+```sh
+./pet [--db PATH] [--json] COMMAND [ARGUMENT]
+```
+
+Run `./pet --help` or `./pet COMMAND --help` for argparse's local usage text.
+
+- `--db PATH` uses an alternate save. Use a new `/tmp` database for development
+  or desktop checks, never the active observation save.
+- `--json` emits the current protocol-v1 snapshot after a command. It includes
+  identity, needs, calls, recent history, personality/trick, room, inventory,
+  and settings.
+- The default save is `$XDG_STATE_HOME/hearth-pet/pet.sqlite3`, falling back to
+  `~/.local/state/hearth-pet/pet.sqlite3`.
+
+The first stateful command adopts a default dog named Biscuit. `status` also
+advances elapsed simulation, so use a read-only SQLite query rather than it when
+observing an active save without a write.
+
+## Care Commands
+
+| Command | Result | Limits |
+| --- | --- | --- |
+| `status` | Shows the current pet state. | Advances and persists elapsed time. |
+| `name NAME` | Renames the pet. | Name must be 1-40 printable characters. |
+| `feed` | Reduces hunger by 35 and can close a hunger call. | Refuses below 15 hunger. |
+| `treat` | Reduces hunger by 8; raises happiness by 7 and affection by 1. | 30-minute cooldown. |
+| `pet` | Raises happiness by 6 and affection by 2; answers attention. | 60-second cooldown. |
+| `play` | Raises happiness by 20 and affection by 3; costs 10 energy, 5 hunger, and 4 cleanliness. | Needs 15 energy; 2-minute cooldown. |
+| `fetch` | Answers attention with personality-specific happiness, energy, affection, and attention-delay effects. | Needs 15 energy; 3-minute cooldown. |
+| `walk` | With attention open, raises happiness by 14 and affection by 3; costs 8 energy, 4 hunger, and 3 cleanliness. Otherwise starts only a visual walk. | Needs 20 energy; care walk has a 10-minute cooldown. First successful local-day care walk finds one button. |
+| `train` | Practices or performs the pet's signature trick. | Needs 20 energy; 15-minute cooldown. Three sessions teach Inspect, Snuggle, or Spin. |
+| `clean` | Restores cleanliness and can close a cleanliness call. | Available while asleep. |
+| `medicine` | Raises health by 25 and can close a health call. | Refuses above 70 health; 4-hour cooldown; available while asleep. |
+| `sleep` | Starts an eight-hour manual sleep. | Available while asleep. |
+| `wake` | Wakes the pet and suppresses night sleep for two hours. | Available while asleep. |
+
+Actions other than `wake`, `clean`, `medicine`, `room`, shop commands, and
+`sleep` refuse while the pet is asleep.
+
+When no attention call is open, `walk` instead starts a maximum five-minute
+visual desktop walk. This special behavior is otherwise inert: it changes no
+needs, reward, cooldown, or history.
+
+## Roster And Eggs
+
+The hearth holds at most three pets and eggs. `select-pet PET_ID` persists the
+active roster member. Every hatched pet advances normally even while unselected.
+
+| Command | Result |
+| --- | --- |
+| `adopt dog` | Spends 10 buttons from the active pet for a dog egg. |
+| `select-pet PET_ID` | Makes a roster member active. |
+| `check-in` | Selects a newly hatched egg when one awaits naming. |
+| `hatch NAME` | Names the active hatched egg and creates the pet. |
+
+Eggs are inert for two hours, always send a hatch notification, and display in
+the bar/popup until named. Dog is the only currently adoptable species. Cat,
+T-rex dinosaur, alien, and giraffe remain planned until original art is ready.
+
+## Hearth And Shop
+
+| Command | Result |
+| --- | --- |
+| `room` | Cycles the popup-only hearth: sunny, cozy, then night. |
+| `buy rope` | Spends 2 buttons on Rope and selects it. |
+| `buy bell` | Spends 3 buttons on Bell and selects it. |
+| `select ball\|rope\|bell` | Selects an owned toy for play/fetch wording and props. |
+| `buy cushion` | Spends 2 buttons and auto-places Cushion. |
+| `buy shelf` | Spends 3 buttons and auto-places Shelf. |
+| `buy stool` | Spends 4 buttons and auto-places Stool. |
+| `place cushion\|shelf\|stool` | Toggles placement of an owned furniture item. |
+
+Every pet starts with Ball. Buttons are pet-owned, bounded to 99, and are not a
+score, rank, achievement, or care resource. Toys and furniture never alter care
+values, growth, health, personality, background rates, or desktop behavior.
+Furniture is fixed-position popup art only: there is no placement grid or
+freeform positioning.
+
+## History, Stream, And Integration
+
+| Command | Result |
+| --- | --- |
+| `history` | Prints the complete append-only event journal in chronological order. |
+| `stream` | Emits a JSON snapshot every five seconds and claims eligible notifications. Stop with `Ctrl-C`. |
+| `waybar` | Emits one Waybar custom-module JSON record. It is a compatibility adapter, not the native sprite UI. |
+| `notifications on\|off` | Persists the desktop-notification preference. |
+| `backup DESTINATION` | Creates a new atomic SQLite backup and refuses to overwrite a file. |
+
+The native plugin exposes matching action routes through `omarchy-shell`:
+
+```sh
+omarchy-shell hearth-pet care pet
+omarchy-shell hearth-pet buy rope
+omarchy-shell hearth-pet select rope
+omarchy-shell hearth-pet place cushion
+omarchy-shell hearth-pet notifications false
+```
+
+Native IPC starts the corresponding action and returns `started` when the QML
+service accepts it. The JSON stream supplies the completed state asynchronously.

@@ -1,12 +1,12 @@
-# Development checkpoint — 2026-09-26
+# Development checkpoint — 2026-09-28
 
 ## Current state
 
-**v0.1 is not complete.** The core simulation, backup path, self-contained
-plugin, native interactions, and isolated care-cycle playtest are validated.
-Release packaging and broader real-world playtesting remain. The user approved
-continuing with narrowly scoped v0.2 interactions while passive balance
-observation continues in the background.
+**Local v0.1 acceptance and the scoped v0.2 feature set are complete.** The
+core simulation, backup path, self-contained plugin, native interactions,
+isolated care-cycle playtest, and first natural-call observation are validated.
+Public packaging and longer real-world balance observation remain deliberately
+deferred; neither is evidence to invent new care mechanics or retune values.
 Project: `/home/dante/Work/hearth-pet`. Working name: Hearth Pet.
 Plugin ID: `local.hearth-pet`. Public packaging is intentionally deferred; keep
 the local namespace until a future publishing decision.
@@ -20,6 +20,31 @@ before changes and its uninstall path preserves saves. No real pet save has been
 created by development tests. No git remote or public release exists. Hearth Pet
 remains local-only with no Git remote; the user may choose a reviewed GitHub source
 export after local v0.1 completion, but this is not plugin publication.
+
+## Local acceptance
+
+- [x] Core care simulation, transactional persistence, backup/export, CLI, and
+  notification paths have automated coverage and isolated native integration
+  evidence.
+- [x] The local installer validates and installs a self-contained plugin, preserves
+  saves through replacement/removal, and restores the active isolated dog session.
+- [x] The active dog produced one naturally timed attention call; its notification
+  claim, missed episode, history, and persisted UI state were recorded without
+  changing balance values.
+- [x] Expanded v0.2 is complete: personalities/fetch, signature tricks with
+  distinct animations, walks, cosmetic hearth styles, UUID-derived popup
+  keepsakes, the bounded toy-basket inventory/currency loop, and fixed-position
+  popup furniture.
+- [x] v0.3 presentation adapter is complete: volatile desktop context,
+  click-through window-platform roaming, workspace movement, media cue,
+  fullscreen/lock/idle/failure suppression, and explicit pet interaction.
+- [x] Roster/egg slice: up to three persistent pets or inert eggs, popup
+  selection, dog-egg adoption/naming, and a five-minute opt-in visual walk.
+- [ ] A public source export remains a separate decision. Before it, remove local
+  observation paths and machine-specific handoff detail from `AGENTS.md` and
+  `ROADMAP.md`, then review the full history and tracked files again.
+- [ ] Public plugin packaging is intentionally out of scope; retain the local
+  `local.hearth-pet` namespace and do not add a remote or publish it.
 
 ## Implemented and tested
 
@@ -57,14 +82,16 @@ export after local v0.1 completion, but this is not plugin publication.
   retain their persisted personality.
 - Default-ball `fetch` action with bounded personality-specific rewards,
   attention recovery/cadence, native IPC, CLI, JSON, popup control, and sprite
-  reaction. No inventory, currency, room, or owner score was added.
+  reaction. The selected toy changes its wording and prop only; no care values,
+  room behavior, or owner score are affected.
 - Persistent three-session personality-signature trick training. `train` teaches
   Inspect, Snuggle, or Spin, then performs the learned trick; it has no owner
   rank, currency, inventory, or background-rate effect.
 - Optional `walk` action with personality-specific wording, bounded companionship
   benefits, a ten-minute cooldown, attention recovery, native IPC, CLI, popup
-  control, and dog walking reaction. It adds no location, desktop context,
-  inventory, currency, room, or owner-rank state.
+  control, and dog walking reaction. Its first successful local-day use finds one
+  button for the pet-owned toy basket; it adds no location, desktop context,
+  room, or owner-rank state.
 - Original code-native dog starter sprite with a compact side profile, raised
   tail, care overlays, and uniform pixel scaling from available bar/popup space.
   Legacy blob saves retain their existing renderer.
@@ -77,15 +104,52 @@ export after local v0.1 completion, but this is not plugin publication.
   common, cocoa/saddle uncommon, and silver/speckled rare. Existing saves load
   as `classic` without a migration or visual surprise; coats never affect care,
   growth, personality, or rewards.
+- Persistent, versioned cosmetic hearth state with sunny, cozy, and night
+  styles. The `room` action cycles styles through the transactional CLI, JSON,
+  native IPC, and popup-control boundaries without changing care values,
+  rewards, inventory, currency, or desktop context. Existing saves default to
+  the sunny hearth without a migration or visual surprise.
+- New pets receive one UUID-derived, persistent popup-only hearth keepsake:
+  sprig, teapot, or lamp. It is not earned, selected, collected, or placeable.
+  Version-one room state normalizes transactionally to a `none` keepsake so
+  existing hearths retain their appearance. Keepsakes never affect care,
+  rewards, growth, personality, inventory, currency, or owner standing.
+- Persistent, versioned pet-owned toy basket with a starter ball, one button on
+  the first successful local-day walk, and rope/bell purchases for two/three
+  buttons. `buy` and `select` cross the same transactional CLI, JSON, native
+  IPC, and popup boundaries as care actions. Toys only alter play/fetch wording
+  and code-native props; they never alter care values, growth, health,
+  personality, attention cadence, owner standing, desktop context, consumables,
+  selling, random drops, or achievements.
+- The same small button shop has popup-only Cushion, Shelf, and Stool furniture
+  for two/three/four buttons. Purchase automatically places a fixed-position
+  decoration; `place` toggles it while preserving ownership. Version-two room
+  state normalizes transactionally to an empty version-three furniture layout.
+  Furniture has no grid, freeform positioning, care/reward effect, owner score,
+  desktop context, selling, or collection achievement.
+- Presentation-only v0.3 desktop adapter: a separate standard-library process
+  reads active Hyprland window/workspace/monitor context plus session idle/lock
+  hints and sends validated volatile data to QML. A small native surface perches
+  on the focused window, changes its perch across workspaces, and uses Omarchy's
+  read-only media proxy as a visual-only music cue. Its output-wide surface is
+  click-through except for one explicit pet target, which sends the existing
+  `pet` action. It is hidden during idle, lock, fullscreen, unavailable, or
+  unknown context and never enters the simulation, save, history, CLI, care
+  timing, notifications, or owner standing.
 
-48 unit/integration tests pass, including concurrent commands, rollback, corrupt
+74 unit/integration tests pass, including concurrent commands, rollback, corrupt
 saves, newer schema rejection, offline cap, midnight sleep, missed-call deduplication,
 notification claims/delivery, recovery thresholds, offline history ordering, installer
 file/save handling/prerequisites/unsafe paths, backup restore/overwrite protection,
 full CLI history, optional notification launch/failure isolation, deterministic
 personality assignment, fetch behavior/persistence, training/trick state, walk
 behavior/persistence, dog animation-driving moods, weighted cosmetic rarity,
-legacy-save compatibility, and appearance persistence/rollback safety.
+legacy-save compatibility, appearance persistence/rollback safety, room
+state persistence, legacy defaults, cosmetic isolation, rollback safety,
+UUID keepsake identity, version-one room upgrade safety, bounded inventory
+validation/migration/rollback, daily button rewards, purchase/selection
+persistence, furniture purchase/placement persistence, action-to-sprite mood
+coverage, desktop-context parsing, and unavailable-state fallback.
 
 ## Runtime-verified in an isolated test harness
 
@@ -219,6 +283,104 @@ legacy-save compatibility, and appearance persistence/rollback safety.
   `WAKE`, and offline `RETURN`, with no care actions, open calls, or notification
   claim. Continue observing it through its first natural call before drawing
   balance conclusions.
+- A read-only September 28 status check found the active dog awake with no open
+  calls and no notification claim. Its persisted history now also contains one
+  bouncy `walk` action at 12:02 local; no action was issued during this check.
+  Continue the first-natural-call observation from this post-walk state rather
+  than treating the session as a no-care baseline. The full 48-test suite, sprite
+  grid/bounds check, and installed-plugin manifest validation passed afterward.
+- A later read-only September 28 check at 15:33 MDT found the active dog asleep
+  with no open calls or notification claim. Its history had accumulated fetch,
+  play, clean, feed, treat, pet, walk, and sleep actions since the earlier status
+  check. No natural care call or notification was observed, and no action was
+  issued during this check; continue observing this changed session rather than
+  treating it as a clean baseline. The full 48-test suite, sprite grid/bounds
+  check, and installed-plugin manifest validation passed afterward.
+- The atomic backup target now explicitly commits and closes its temporary SQLite
+  connection. A regression assertion verifies it emits no `ResourceWarning` on
+  cleanup; this does not change backup contents or the live-save boundary.
+- The expanded v0.2 hearth feature has source manifest validation, QML syntax
+  validation, sprite-grid checks, and unit/CLI coverage. A fresh `/tmp` dog was
+  installed in the native bar and received three `care room` IPC actions; cozy,
+  night, then sunny persisted in history with unchanged care values. The active
+  dog database was restored afterward. A direct popup screenshot is visual
+  polish, not additional transaction or IPC evidence.
+- The sprite overlay audit found that the feed bowl color nearly matched the
+  sunny hearth floor in the detailed popup. Overlay art now lives in a shared
+  `Props.js` asset with a contrasting rim, bowl, and food layer. Bounds and
+  valid colors are checked for every supported mood/frame in compact and
+  detailed dog rendering plus legacy blob overlays; the installed active plugin
+  was refreshed without issuing a care action.
+- A read-only September 28 observation completed the active dog session's first
+  recorded natural call. At 21:24 MDT it opened bouncy Biscuit's attention call;
+  the native stream claimed the notification about two seconds later. The call
+  reached its single missed episode at 21:54 and remains open after a later feed,
+  which does not satisfy attention. The current native snapshot is awake/idle
+  with the open attention call, 69.9 energy, 77.0 cleanliness, and notifications
+  enabled. No CLI, IPC, or direct SQLite write was used, and this single result
+  did not change balance values.
+- The UUID-derived keepsake slice passed the full 55-test suite, sprite checks,
+  standalone `PetPanel.qml` syntax validation, and source manifest validation.
+  A fresh `/tmp` dog received the persistent `sprig` keepsake with all initial
+  care values unchanged. After installation against that isolated save, native
+  IPC `care room` persisted only the sunny-to-cozy hearth style transition and
+  retained the sprig. The active dog database was restored immediately. This is
+  transaction/IPC evidence, not a direct popup visual review.
+- The toy-basket slice passed the full 61-test suite, sprite checks, QML syntax,
+  and source manifest validation. A new `/tmp` save earned two buttons through
+  transactional walks on separate local days; installed native IPC `buy rope`
+  persisted the rope, its selection, zero remaining buttons, `TOY_ADDED`, and
+  `ACTION` history. The active dog database was restored immediately. This is
+  deterministic transaction/IPC evidence, not balance or direct popup evidence.
+- The furniture slice passed the full 63-test suite, sprite checks, QML syntax,
+  and source manifest validation. An isolated temporary pet earned two buttons,
+  then native IPC `buy cushion` persisted the auto-placed Cushion and zero
+  buttons. Native IPC `place cushion` persisted its placement toggle without
+  removing ownership. The active dog database was restored immediately. This is
+  deterministic transaction/IPC evidence, not balance or direct popup evidence.
+- The popup inventory UI is now consolidated behind one `▦ Inventory` button.
+  Its expanded six-item icon grid retains toy selection, shop purchase, and
+  furniture placement behavior without changing the model or action boundary.
+  Source QML syntax, the full 63-test suite, sprite checks, and manifest
+  validation passed; the active dog plugin was refreshed without a pet action.
+  A direct visual review remains pending and must use a separate `/tmp` save.
+- The v0.3 adapter boundary is now documented before implementation in
+  `docs/v0.3-desktop-adapter.md`. It explicitly keeps desktop context volatile
+  and outside the simulator, snapshot, SQLite state, history, and notifications;
+  it defines fullscreen, lock, idle, unknown, and failure suppression before
+  roaming is considered. This design-only checkpoint was checked against the
+  current service/model boundary; 63 unit/integration tests, sprite checks,
+  source manifest validation, and standalone `PetPanel.qml` lint passed. No
+  plugin install or observation-save action occurred.
+- The first v0.3 context-stream implementation now reads only the local
+  `hyprctl -j activewindow` fullscreen field and `loginctl` session idle/lock
+  hints from `integrations/desktop_context.py`, outside `hearthpet/`. It emits
+  a validated volatile record to a separate QML process and fails closed to
+  unavailable/unknown without retaining previous desktop state. Parser and
+  failure-default tests passed. An isolated plugin install started the copied
+  context stream and observed active, unlocked, non-fullscreen context; its
+  temporary database contained only `BIRTH`, then the active dog database was
+  restored. No desktop surface or care behavior uses this context yet, so
+  fullscreen/lock suppression for future roaming remains unimplemented and
+  unverified. After source validation, the installed plugin was refreshed
+  against the active dog database without a pet action.
+- The completed v0.3 desktop surface was installed against a fresh `/tmp` dog.
+  A fullscreen capture visibly showed the compact dog perched at the focused
+  terminal's lower edge with the surrounding output unobscured. The focused
+  terminal was toggled into Hyprland fullscreen through its Lua dispatcher; a
+  second capture showed the pet surface absent, then the terminal was returned
+  to its original tiled state. The temporary save recorded stream-created
+  `BIRTH` and automatic nightly `SLEEP`, with no care action. The installed
+  plugin was restored to the active dog database.
+  This is isolated native rendering/suppression evidence, not balance evidence.
+- The roster/egg slice passed 74 unit/integration tests, sprite checks, QML
+  syntax, and source manifest validation. An isolated pet earned ten buttons
+  through explicit transactional walks; native IPC adopted a dog egg, then a
+  121-minute explicit transaction advance hatched it. Native IPC check-in and
+  hatch naming created Miso with fresh care state while Biscuit remained in the
+  same roster. The active dog database was restored afterward. This verifies
+  transactional adoption/hatch naming, not real-time egg balance or popup visual
+  layout.
 
 `qmllint` ran, but standalone lint cannot resolve Omarchy's `qs.Ui` and
 `qs.Commons` imports without a shell import context. It also warns about
@@ -236,9 +398,11 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
   effect on background need rates, growth, or other numerical care actions.
 - Growth is age-based; history-influenced evolution is not implemented.
 - One original dog starter species is available; legacy blob art remains only
-  for save compatibility. Fetch uses one default imaginary ball, training
-  teaches one signature trick, and walks have no location or desktop context;
-  no thirst, inventory, currency, roaming, or death.
+  for save compatibility. Cat, T-rex dinosaur, alien, and giraffe are planned
+  non-adoptable registry entries until original sprites exist. Training teaches
+  one signature trick, and the toy basket is deliberately limited to
+  ball/rope/bell presentation and fixed Cushion/Shelf/Stool decoration. There is
+  no thirst, default desktop roaming, freeform placement, or death.
 - Coat colors and patterns are cosmetic groundwork only. The initial weighted
   pools are intentionally small; future species need art masks rather than a
   new save-field design. Do not retune rarity or add collection mechanics from
@@ -247,27 +411,42 @@ that the UI works. An initially ambiguous `BarWidget` type was changed to
 
 ## EXACT NEXT TASK
 
-**Continue passive v0.1 observation while validating the completed v0.2 interactions.**
+**Maintain the completed local v0.1/v0.2/v0.3 roster build and observe balance without
+adding speculative care mechanics or a new desktop-state persistence layer.**
 
 1. Read `AGENTS.md`, this roadmap, and inspect the current installer/README.
 2. Leave the installed native plugin on
-   `/tmp/hearth-pet-dog-default-session.sqlite3` through its first natural call.
-   Record the notification, persisted history, and UI state; do not issue care
-   actions or speculative-tune values. The passive blob observation remains
-   preserved separately as background balance evidence.
-3. The narrow optional `walk` interaction is implemented. Exercise it only on
-   a separate `/tmp` save through the native IPC path, then restore the active
-   dog session. Keep it free of desktop context, owner ranking, inventory,
-   currency, and room state.
+   `/tmp/hearth-pet-dog-default-session.sqlite3` for continued ordinary
+   observation. Its first recorded natural attention call was notification-claimed
+   and later missed; record future call/recovery timing and visible native state
+   without speculative tuning. The passive blob observation remains preserved
+   separately as background balance evidence.
+3. The popup inventory grid and roster/egg naming flow have source validation
+   but no direct visual review. Any popup screenshot must use a new `/tmp` save
+   and restore the active dog session afterward. Keep hearth, toys, furniture,
+   eggs, and roster selection free of owner ranking, desktop-state persistence,
+   and care effects beyond the documented attention walk.
 4. If a focused desktop regression check is needed, use a separate `/tmp`
    save and explicit minute-by-minute `Store.transact` timestamps. Restore the
    active dog session database immediately after the check, and label its result
    as deterministic integration evidence rather than balance evidence.
-5. Keep distribution local. Do not add a Git remote or publish
-   `local.hearth-pet`; do not broaden the selected v0.2 slice into inventory,
-   currency, or room mechanics. A reviewed GitHub source export is
-   an option only after local v0.1 completion.
-6. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
+5. The roster/egg and v0.3 desktop presentation are complete. Keep compositor, idle, workspace,
+   window geometry, and media state volatile and outside `hearthpet/`, SQLite,
+   snapshots, history, notifications, and care values. Observe lock, idle,
+   multi-monitor, media-playing, and pointer click-through behavior only on a
+   separate `/tmp` save before recording further runtime evidence. Do not add
+   automatic care, desktop-state persistence, tracking, or new roaming rewards.
+6. Keep distribution local. Do not add a Git remote or publish
+   `local.hearth-pet`. The expanded v0.2 set is complete; do not expand the toy
+   basket/furniture into consumables, selling, random drops, shop rotation,
+   achievements, owner scoring, care effects, rewards beyond its one daily walk
+   button, freeform placement, or desktop context. Any future feature requires a
+   new narrow design and a separate milestone.
+7. If a public source export is later requested, first sanitize local observation
+   paths and machine-specific handoff material from `AGENTS.md` and `ROADMAP.md`,
+   then review all tracked files and history before adding a remote. Publishing
+   the plugin remains a separate decision.
+8. Run `/usr/bin/python -m unittest discover -s tests -v`, validate the plugin,
    and update this roadmap after meaningful observations.
 
 The user approved targeting the installed native bar instead of adding Waybar.
@@ -275,12 +454,16 @@ Do not ask them to repeat that decision. Keep v0.2 interactions narrow.
 
 ## Later milestones
 
-- v0.1 completion: tested native pet, notifications, installation/removal, care
-  balancing, documentation, simple save backup/export.
-- v0.2: personality effects, default-ball fetch, signature trick training, and
-  an optional walk are complete. Next: deliberate designs for inventory/currency
-  and a small room.
-- v0.3: compositor/idle context adapters, click-through roaming, window platforms,
-  workspace reactions, mouse interaction, fullscreen/lock suppression, music/game cues.
+- v0.1: local functional acceptance complete: tested native pet, notifications,
+  installation/removal, one natural-call observation, documentation, and simple
+  save backup/export. Public packaging and longer balance observation are deferred.
+- v0.2: personality effects, default-ball fetch, signature trick training and
+  animation, optional walks, a cosmetic hearth, one UUID-derived popup keepsake,
+  a bounded toy-basket currency loop, and fixed popup furniture are complete.
+  Future additions require a separate, deliberate milestone.
+- v0.3: complete: compositor/idle context adapter, click-through roaming,
+  focused-window platforms, workspace positions, mouse petting, fullscreen/lock
+  suppression, and read-only media/fullscreen cues. Further observations do not
+  justify new simulation mechanics or persisted desktop data.
 - v0.4: history-influenced evolution, hidden conditions, collectibles, shop, species,
   achievements and additional animations. Classic mode needs deliberate design.

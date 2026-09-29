@@ -4,12 +4,12 @@ Hunger rises toward 100; all other needs are better when high. Offline sessions
 are gentle and capped. Calls are episodes, so one ignored meal is one mistake.
 """
 from datetime import datetime
-from .model import SIGNATURE_TRICKS, SPECIES
+from .model import FURNITURE, ROOM_STYLES, SIGNATURE_TRICKS, SPECIES, TOYS
 
 HOUR = 3600
 STEP = 60
 OFFLINE_CAP = 8 * HOUR
-ACTIONS = ("feed", "treat", "pet", "play", "fetch", "walk", "train", "clean", "medicine", "sleep", "wake")
+ACTIONS = ("feed", "treat", "pet", "play", "fetch", "walk", "train", "room", "buy", "select", "place", "clean", "medicine", "sleep", "wake")
 
 PERSONALITY = {
     "curious": {
@@ -82,6 +82,7 @@ def go_to_sleep(p, events, at):
     if p.sleeping:
         return
     p.sleeping = True
+    p.walk_until = 0
     event(events, at, "SLEEP", f"{p.name} curls up and falls asleep.")
     # Only once per dirty episode, even if sleep is toggled repeatedly.
     if p.cleanliness < 25 and not p.calls.get("cleanliness", {}).get("missed"):
@@ -155,13 +156,13 @@ def advance(p, now):
     return events
 
 
-def act(p, action, now):
+def act(p, action, now, item=None):
     if action not in ACTIONS:
         raise ValueError(f"Unknown action: {action}")
     events = []
     if now < p.cooldowns.get(action, 0):
         return events, f"{p.name} is still enjoying that. Give them a moment."
-    if p.sleeping and action not in ("wake", "clean", "medicine", "sleep"):
+    if p.sleeping and action not in ("wake", "clean", "medicine", "room", "buy", "select", "place", "sleep"):
         return events, f"{p.name} is asleep. Let them rest, or wake them first."
     messages = {
         "feed": "munches happily, then saves a crumb for later.",
@@ -171,6 +172,10 @@ def act(p, action, now):
         "fetch": PERSONALITY[p.personality]["fetch"],
         "walk": PERSONALITY[p.personality]["walk"],
         "train": PERSONALITY[p.personality]["practice"],
+        "room": "looks around their newly arranged hearth.",
+        "buy": "adds a new toy to their basket.",
+        "select": "chooses a favorite toy for now.",
+        "place": "arranges the hearth just so.",
         "clean": "shakes off the bubbles. Sparkling!",
         "medicine": "takes a little medicine and settles down.",
         "sleep": "gets tucked in for a long nap.",
@@ -199,6 +204,7 @@ def act(p, action, now):
         p.hunger += 5
         p.cleanliness -= 4
         p.affection += 3
+        messages["play"] += f" Their {TOYS[p.inventory['selected']]['label'].lower()} comes along."
         answer(p, events, now, "attention")
         p.next_attention = now + 4 * HOUR
     elif action == "fetch":
@@ -208,11 +214,15 @@ def act(p, action, now):
         p.happiness += happiness
         p.energy += energy
         p.affection += affection
+        messages["fetch"] += f" Their {TOYS[p.inventory['selected']]['label'].lower()} comes along."
         answer(p, events, now, "attention")
         p.next_attention = now + attention_delay
     elif action == "walk":
         if p.energy < 20:
             return events, f"{p.name} needs more energy before a walk."
+        p.walk_until = now + 5 * 60
+        if "attention" not in p.calls:
+            return events, f"{p.name} sets off on a little five-minute window walk."
         p.happiness += 14
         p.energy -= 8
         p.hunger += 4
@@ -220,6 +230,56 @@ def act(p, action, now):
         p.affection += 3
         answer(p, events, now, "attention")
         p.next_attention = now + 4 * HOUR
+        day = datetime.fromtimestamp(now).date().isoformat()
+        if p.inventory["last_button_day"] != day and p.inventory["buttons"] < 99:
+            p.inventory["buttons"] += 1
+            p.inventory["last_button_day"] = day
+            event(events, now, "BUTTON_FOUND", f"{p.name} found a bright little button on the walk.", "inventory")
+            messages["walk"] += " A bright little button came home too."
+    elif action == "room":
+        current = ROOM_STYLES.index(p.room["style"])
+        style = ROOM_STYLES[(current + 1) % len(ROOM_STYLES)]
+        p.room["style"] = style
+        messages["room"] = f"settles into the {style} hearth."
+    elif action == "buy":
+        catalog = TOYS if item in TOYS else FURNITURE if item in FURNITURE else None
+        if catalog is None:
+            raise ValueError(f"Unknown shop item: {item}")
+        owned = p.inventory["items"] if catalog is TOYS else p.room["furniture"]
+        if item in owned:
+            return events, f"{p.name} already has that {catalog[item]['label'].lower()}."
+        price = catalog[item]["price"]
+        if p.inventory["buttons"] < price:
+            return events, f"{p.name} needs {price} buttons for the {catalog[item]['label'].lower()}."
+        p.inventory["buttons"] -= price
+        if catalog is TOYS:
+            p.inventory["items"].append(item)
+            p.inventory["selected"] = item
+            event(events, now, "TOY_ADDED", f"{p.name} brought home a {catalog[item]['label'].lower()}.", "inventory")
+            messages["buy"] = f"brings home a {catalog[item]['label'].lower()}."
+        else:
+            p.room["furniture"].append(item)
+            p.room["placed"].append(item)
+            event(events, now, "FURNITURE_ADDED", f"{p.name} arranged a {catalog[item]['label'].lower()} at the hearth.", "room")
+            messages["buy"] = f"brings home a {catalog[item]['label'].lower()} for the hearth."
+    elif action == "select":
+        if item not in TOYS:
+            raise ValueError(f"Unknown toy: {item}")
+        if item not in p.inventory["items"]:
+            return events, f"{p.name} does not have that {TOYS[item]['label'].lower()} yet."
+        p.inventory["selected"] = item
+        messages["select"] = f"chooses the {TOYS[item]['label'].lower()} for now."
+    elif action == "place":
+        if item not in FURNITURE:
+            raise ValueError(f"Unknown furniture: {item}")
+        if item not in p.room["furniture"]:
+            return events, f"{p.name} does not have that {FURNITURE[item]['label'].lower()} yet."
+        if item in p.room["placed"]:
+            p.room["placed"].remove(item)
+            messages["place"] = f"puts the {FURNITURE[item]['label'].lower()} away for now."
+        else:
+            p.room["placed"].append(item)
+            messages["place"] = f"sets out the {FURNITURE[item]['label'].lower()}."
     elif action == "train":
         if p.energy < 20:
             return events, f"{p.name} needs more energy before practicing a trick."
@@ -257,7 +317,7 @@ def act(p, action, now):
         p.sleeping = False
     clamp(p)
     resolve_satisfied_calls(p, events, now)
-    p.cooldowns[action] = now + {"treat": 1800, "medicine": 4 * HOUR, "play": 120, "fetch": 180, "walk": 10 * 60, "train": 15 * 60, "pet": 60}.get(action, 10)
+    p.cooldowns[action] = now + {"treat": 1800, "medicine": 4 * HOUR, "play": 120, "fetch": 180, "walk": 10 * 60, "train": 15 * 60, "pet": 60, "room": 0, "buy": 0, "select": 0, "place": 0}.get(action, 10)
     p.reaction = {"feed": "eat", "treat": "eat", "pet": "happy", "play": "play", "fetch": "fetch", "walk": "walk", "train": "trick", "clean": "happy"}.get(action, "idle")
     p.reaction_until = now + 12
     message = f"{p.name} {messages[action]}"

@@ -1,0 +1,30 @@
+#!/usr/bin/python
+"""Emit presentation-only compositor context for the native QML service."""
+import argparse
+import json
+import sys
+import time
+
+from integrations.desktop_context import observe
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Hearth Pet desktop context adapter")
+    parser.add_argument("--stream", action="store_true", help="Emit context every five seconds")
+    args = parser.parse_args()
+    last_failure_log = 0.0
+    while True:
+        context = observe()
+        print(json.dumps(context, separators=(",", ":")), flush=True)
+        if not context["available"] and time.monotonic() - last_failure_log >= 60:
+            print("Hearth desktop context unavailable; roaming remains suppressed.", file=sys.stderr, flush=True)
+            last_failure_log = time.monotonic()
+        if not args.stream:
+            return 0
+        try:
+            time.sleep(5)
+        except (KeyboardInterrupt, BrokenPipeError):
+            return 0
+
+
+raise SystemExit(main())

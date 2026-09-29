@@ -1,8 +1,9 @@
 # Hearth Pet
 
 A persistent little creature living in the Omarchy desktop. The v0.1 simulation
-and native QML integration are validated locally; a narrow v0.2 personality and
-fetch interaction slice is underway. It is not yet a finished release.
+and native QML integration are validated locally; the expanded v0.2 personality,
+fetch, trick-training, walk, hearth, toy-basket, and furniture slice is
+implemented. It is not yet a finished release.
 
 ## Try the working core
 
@@ -16,6 +17,14 @@ Requires Python 3.10+ with SQLite (tested with system Python 3.14.7). No pip dep
 ./pet play
 ./pet fetch
 ./pet walk
+./pet adopt dog
+./pet select-pet PET_ID
+./pet hatch NAME
+./pet buy rope
+./pet select rope
+./pet buy cushion
+./pet place cushion
+./pet room
 ./pet train
 ./pet clean
 ./pet sleep
@@ -28,6 +37,8 @@ Requires Python 3.10+ with SQLite (tested with system Python 3.14.7). No pip dep
 
 Other actions: `treat`, `medicine`. `history` prints the full care journal; the
 popup keeps its recent-memory view short. The first command adopts Biscuit, a pocket dog.
+See the complete [CLI reference](docs/cli.md) for every command, constraint,
+JSON/stream behavior, and native IPC equivalent.
 New pets use an original code-native farm-dog sprite. The bar uses compact
 16×16 art; the opened panel uses a more detailed 24×24 version, both with
 uniform scaling and bounded animations. Existing blob saves remain valid and
@@ -39,13 +50,35 @@ same appearance identity. Existing saves retain their original classic colors.
 Coats are visual only: they never affect care, personality, growth, or rewards.
 Each pet receives a permanent `curious`, `cozy`, or `bouncy` personality from
 its UUID; this changes interaction wording and fetch rewards without changing
-background need rates. Fetch uses the pet's default imaginary ball, so it does
-not introduce an inventory or currency system. Three cooldown-spaced `train`
-sessions teach the pet its intrinsic signature trick: Inspect, Snuggle, or Spin.
+background need rates. Three cooldown-spaced `train` sessions teach the pet its
+intrinsic signature trick: Inspect, Snuggle, or Spin.
 Later training actions let it perform that trick; this is pet progression, not
-an owner score. `walk` is an optional shared loop with bounded companionship
-benefits and small energy, hunger, and cleanliness costs; it has no location,
-desktop context, inventory, or currency state.
+ an owner score. `walk` is an optional shared loop with bounded companionship
+benefits and small energy, hunger, and cleanliness costs when an attention call
+is open. Otherwise it is a five-minute visual-only desktop walk: no care values,
+rewards, cooldown, or history change. The toy basket starts with a ball. The first successful
+walk each local day finds one pet-owned button; a rope costs two buttons and a
+bell costs three. Use `buy ITEM` and `select ITEM` to manage the basket. Toys
+change only play/fetch wording and code-native props, never care values, growth,
+health, personality, or owner standing. This is a bounded currency system: no
+item quantities, consumables, random drops, selling, shop rotation, or achievements.
+The same small shop carries popup-only hearth furniture: Cushion for two buttons,
+Shelf for three, and Stool for four. Buying furniture places it in its fixed
+hearth spot; `place ITEM` toggles it on or off while preserving ownership. There
+is no placement grid, freeform positioning, care effect, reward effect, owner
+ranking, or desktop context.
+The popup also has a persistent, cosmetic hearth corner. Cycle its sunny, cozy,
+and night styles from the Hearth button; it changes no care values or rewards.
+New pets receive one UUID-derived popup-only keepsake: a sprig, teapot, or lamp.
+It is not earned or placeable, has no inventory or currency state, and never
+changes care, rewards, personality, or growth. Existing hearth saves retain no
+keepsake by default so their appearance does not change unexpectedly.
+Each hearth has three total roster slots for pets and eggs. A dog egg costs ten
+buttons, hatches after two hours, always notifies, and must be named from the
+next popup check-in before it becomes a pet. Pets retain separate needs, care
+history, rooms, toys, and personalities; popup arrows select the active one.
+Cat, T-rex dinosaur, alien, and giraffe are listed as planned species but cannot
+be adopted until their original sprites are ready.
 The default save is `$XDG_STATE_HOME/hearth-pet/pet.sqlite3`, falling back to
 `~/.local/state/hearth-pet/pet.sqlite3`. To experiment without creating your real pet:
 
@@ -121,20 +154,32 @@ a source-sharing decision, not a request to publish the plugin.
 
 The installed service also exposes a narrow native action hook for Omarchy
 hotkeys or automation: `omarchy-shell hearth-pet care pet`. Supported actions
-are the same care actions shown in the popup. Notification state can be changed
-with `omarchy-shell hearth-pet notifications false`.
+are the same care actions shown in the popup. Toy commands are
+`omarchy-shell hearth-pet buy rope` and `omarchy-shell hearth-pet select rope`.
+Furniture uses `omarchy-shell hearth-pet buy cushion` and
+`omarchy-shell hearth-pet place cushion`.
+Notification state can be changed with `omarchy-shell hearth-pet notifications false`.
 
 ## Architecture
 
-- `hearthpet/model.py`, `hearthpet/appearance.py`, `species.json`: serializable identity, species definitions, cosmetic identity, personalities, and trick state.
-- `hearthpet/engine.py`: deterministic elapsed-time simulation, actions, care episodes, personality effects, training, and walks.
-- `hearthpet/store.py`: transactional SQLite persistence and notification claims.
+- `hearthpet/model.py`, `hearthpet/appearance.py`, `species.json`: serializable identity, species registry, cosmetic identity, personalities, trick state, room state/furniture, and toy basket.
+- `hearthpet/engine.py`: deterministic elapsed-time simulation, actions, care episodes, personality effects, training, timed visual walks, room selection, toy-basket, and furniture transactions.
+- `hearthpet/store.py`: transactional SQLite persistence, roster selection, inert eggs, and notification claims.
 - `hearthpet/presentation.py`: versioned JSON view and Waybar adapter.
 - `hearthpet/notifications.py`: optional freedesktop notifications.
 - `hearthpet/cli.py`, `pet`: shared CLI/UI command boundary and background stream.
 - `Service.qml`: shell-owned stream process and command responses.
+- `integrations/desktop_context.py`, `desktop-context`: volatile Hyprland/session context adapter for QML only.
 - `BarWidget.qml`, `PetPanel.qml`, `PetSprite.qml`: native UI.
-- `assets/Dog.js`, `assets/Blob.js`, `assets/Coat.js`: original code-native art, semantic coat palettes, and legacy blob art, separate from simulation.
+- `assets/Dog.js`, `assets/Blob.js`, `assets/Coat.js`, `assets/Props.js`, `assets/Room.js`, `assets/Toys.js`, `assets/Furniture.js`: original code-native pet art, coat palettes, shared overlays, legacy blob art, popup hearth palettes, toy labels, and furniture labels, separate from simulation.
+
+The planned v0.3 desktop context boundary is documented in
+[`docs/v0.3-desktop-adapter.md`](docs/v0.3-desktop-adapter.md). It is volatile
+presentation state only; it does not enter the simulation or pet save. The
+native desktop pet perches on the active window, moves between three workspace
+positions, responds visually to currently playing media, and hides during idle,
+lock, fullscreen, or adapter failure. Its small visible hit area only pets the
+creature through the existing transaction boundary.
 
 The installed Omarchy 4.0.4-1 uses Quickshell, not Waybar. The user approved
 building for that native bar, with a basic Waybar compatibility adapter.
@@ -150,4 +195,5 @@ eight hours; waking overrides night sleep for two hours. Health has a recoverabl
 floor of 20. Growth is age-based for now; branching evolution is deferred.
 
 For precise implementation status, known issues, and the next task, read
-[ROADMAP.md](ROADMAP.md). Architecture research is in [docs/research.md](docs/research.md).
+[ROADMAP.md](ROADMAP.md). The command reference is [docs/cli.md](docs/cli.md);
+architecture research is in [docs/research.md](docs/research.md).

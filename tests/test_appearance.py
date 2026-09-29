@@ -90,3 +90,17 @@ class AppearanceTests(unittest.TestCase):
                 with store.connect() as db:
                     self.assertEqual(db.execute("SELECT state FROM pets").fetchone()[0], state)
                     self.assertEqual(db.execute("SELECT COUNT(*) FROM events").fetchone()[0], events)
+
+    def test_version_one_room_upgrade_persists_only_after_success(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory) / "pet.sqlite3")
+            pet, *_ = store.transact(NOW)
+            legacy = pet.to_dict() | {"room": {"version": 1, "style": "night"}}
+            with store.connect() as db:
+                db.execute("UPDATE pets SET state=?", (json.dumps(legacy),))
+            with self.assertRaises(ValueError):
+                store.transact(NOW + 60, action="unknown")
+            with store.connect() as db:
+                self.assertEqual(json.loads(db.execute("SELECT state FROM pets").fetchone()[0]), legacy)
+            upgraded, *_ = store.transact(NOW)
+            self.assertEqual(upgraded.room, {"version": 3, "style": "night", "keepsake": "none", "furniture": [], "placed": []})

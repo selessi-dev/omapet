@@ -8,13 +8,17 @@ Item {
     property var pet: null
     property string streamError: ""
     property string actionError: ""
+    property string desktopContextError: ""
+    property double lastDesktopContextErrorAt: 0
     property string feedback: ""
     property string database: ""
+    property var desktopContext: ({ "protocol": 1, "available": false, "locked": false, "fullscreen": false, "idle": "unknown", "workspace": 0, "monitor": "", "platform": null })
     property bool awaitingAction: false
     property bool actionResponded: false
     readonly property string error: actionError || streamError
     readonly property bool busy: action.running
     readonly property string executable: decodeURIComponent(Qt.resolvedUrl("pet").toString().replace(/^file:\/\//, ""))
+    readonly property string desktopContextExecutable: decodeURIComponent(Qt.resolvedUrl("desktop-context").toString().replace(/^file:\/\//, ""))
     readonly property var commandPrefix: database ? [executable, "--db", database] : [executable]
 
     function accept(text, actionResponse) {
@@ -29,6 +33,32 @@ Item {
             else streamError = "Could not read the pet service response."
         }
     }
+    function acceptDesktopContext(text) {
+        try {
+            const data = JSON.parse(text)
+            const platform = data.platform
+            if (data.protocol !== 1 || typeof data.available !== "boolean" || typeof data.locked !== "boolean" ||
+                    typeof data.fullscreen !== "boolean" || ["active", "idle", "unknown"].indexOf(data.idle) < 0 ||
+                    !Number.isInteger(data.workspace) || typeof data.monitor !== "string" ||
+                    (platform !== null && (typeof platform !== "object" || !Number.isInteger(platform.x) ||
+                    !Number.isInteger(platform.y) || !Number.isInteger(platform.width) || !Number.isInteger(platform.height) ||
+                    platform.width <= 0 || platform.height <= 0)))
+                throw new Error("Unsupported desktop context")
+            desktopContext = data
+            desktopContextError = ""
+        } catch (e) {
+            desktopContext = ({ "protocol": 1, "available": false, "locked": false, "fullscreen": false, "idle": "unknown", "workspace": 0, "monitor": "", "platform": null })
+            reportDesktopContextError("Desktop context is unavailable.")
+        }
+    }
+    function reportDesktopContextError(text) {
+        desktopContextError = text
+        const now = Date.now()
+        if (now - lastDesktopContextErrorAt >= 60000) {
+            console.warn(text)
+            lastDesktopContextErrorAt = now
+        }
+    }
     function care(command) {
         if (action.running) return
         awaitingAction = true
@@ -37,7 +67,7 @@ Item {
         action.running = true
     }
     function requestCare(actionName) {
-        if (["feed", "treat", "pet", "play", "fetch", "walk", "train", "clean", "medicine", "sleep", "wake"].indexOf(actionName) < 0 || action.running)
+        if (["feed", "treat", "pet", "play", "fetch", "walk", "train", "room", "clean", "medicine", "sleep", "wake"].indexOf(actionName) < 0 || action.running)
             return false
         care([actionName])
         return true
@@ -47,6 +77,31 @@ Item {
         care(["notifications", enabled ? "on" : "off"])
         return true
     }
+    function requestInventory(actionName, item) {
+        if (["buy", "select", "place"].indexOf(actionName) < 0 || action.running) return false
+        care([actionName, item])
+        return true
+    }
+    function requestPetSelection(petId) {
+        if (action.running) return false
+        care(["select-pet", petId])
+        return true
+    }
+    function requestAdoption(species) {
+        if (action.running) return false
+        care(["adopt", species])
+        return true
+    }
+    function requestHatch(name) {
+        if (action.running || !name.trim()) return false
+        care(["hatch", name.trim()])
+        return true
+    }
+    function requestCheckIn() {
+        if (action.running) return false
+        care(["check-in"])
+        return true
+    }
     IpcHandler {
         target: "hearth-pet"
         function care(actionName: string): string {
@@ -54,6 +109,27 @@ Item {
         }
         function notifications(enabled: bool): string {
             return root.requestNotifications(enabled) ? "started" : "unavailable"
+        }
+        function buy(item: string): string {
+            return root.requestInventory("buy", item) ? "started" : "unavailable"
+        }
+        function select(item: string): string {
+            return root.requestInventory("select", item) ? "started" : "unavailable"
+        }
+        function place(item: string): string {
+            return root.requestInventory("place", item) ? "started" : "unavailable"
+        }
+        function selectPet(petId: string): string {
+            return root.requestPetSelection(petId) ? "started" : "unavailable"
+        }
+        function adopt(species: string): string {
+            return root.requestAdoption(species) ? "started" : "unavailable"
+        }
+        function hatch(name: string): string {
+            return root.requestHatch(name) ? "started" : "unavailable"
+        }
+        function checkIn(): string {
+            return root.requestCheckIn() ? "started" : "unavailable"
         }
     }
     Process {
@@ -68,6 +144,15 @@ Item {
         }
     }
     Timer { id: retry; interval: 10000; onTriggered: stream.running = true }
+    Process {
+        id: desktopContextStream
+        command: [root.desktopContextExecutable, "--stream"]
+        running: true
+        stdout: SplitParser { onRead: data => root.acceptDesktopContext(data) }
+        stderr: SplitParser { onRead: data => root.reportDesktopContextError(data.trim()) }
+        onExited: desktopContextRetry.restart()
+    }
+    Timer { id: desktopContextRetry; interval: 10000; onTriggered: desktopContextStream.running = true }
     Process {
         id: action
         stdout: StdioCollector {

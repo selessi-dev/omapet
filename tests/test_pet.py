@@ -1,5 +1,6 @@
 import concurrent.futures
 from datetime import datetime, timezone
+import gc
 import json
 import os
 from pathlib import Path
@@ -8,11 +9,12 @@ import subprocess
 import tempfile
 import time
 import unittest
+import warnings
 from unittest import mock
 from uuid import UUID
 
 from hearthpet.engine import PERSONALITY, advance, act, HOUR
-from hearthpet.model import PERSONALITIES, SIGNATURE_TRICKS, Pet, personality_for_id
+from hearthpet.model import FURNITURE, KEEPSAKES, PERSONALITIES, SIGNATURE_TRICKS, TOYS, Pet, default_inventory, default_room, personality_for_id, room_for_id
 from hearthpet.notifications import send
 from hearthpet.presentation import snapshot, waybar
 from hearthpet.store import Store
@@ -168,6 +170,110 @@ class SimulationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Pet(**(pet.to_dict() | {"training": 3}))
 
+    def test_room_defaults_for_legacy_saves_and_validates(self):
+        pet = Pet.create(NOW)
+        legacy = pet.to_dict()
+        del legacy["room"]
+        self.assertEqual(Pet(**legacy).room, default_room())
+        version_one = {"version": 1, "style": "cozy"}
+        self.assertEqual(Pet(**(pet.to_dict() | {"room": version_one})).room,
+                         {"version": 3, "style": "cozy", "keepsake": "none", "furniture": [], "placed": []})
+        version_two = {"version": 2, "style": "night", "keepsake": "lamp"}
+        self.assertEqual(Pet(**(pet.to_dict() | {"room": version_two})).room,
+                         {"version": 3, "style": "night", "keepsake": "lamp", "furniture": [], "placed": []})
+        for room in (None, {}, {"version": 2, "style": "sunny"},
+                     {"version": 1, "style": "missing"},
+                     {"version": True, "style": "sunny"},
+                      {"version": 2, "style": "sunny", "keepsake": "missing"}):
+            with self.subTest(room=room), self.assertRaises(ValueError):
+                Pet(**(pet.to_dict() | {"room": room}))
+
+    def test_furniture_purchase_and_placement_are_cosmetic(self):
+        pet = Pet.create(NOW)
+        pet.inventory["buttons"] = FURNITURE["cushion"]["price"]
+        needs = tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection"))
+        events, message = act(pet, "buy", NOW, "cushion")
+        self.assertIn("cushion", message)
+        self.assertEqual(pet.room["furniture"], ["cushion"])
+        self.assertEqual(pet.room["placed"], ["cushion"])
+        self.assertEqual(pet.inventory["buttons"], 0)
+        self.assertTrue(any(event["kind"] == "FURNITURE_ADDED" for event in events))
+        act(pet, "place", NOW, "cushion")
+        self.assertEqual(pet.room["placed"], [])
+        act(pet, "place", NOW, "cushion")
+        self.assertEqual(pet.room["placed"], ["cushion"])
+        self.assertEqual(tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")), needs)
+        _, message = act(pet, "place", NOW, "stool")
+        self.assertIn("does not have", message)
+
+    def test_keepsake_is_uuid_derived_and_cosmetic(self):
+        pet_id = "00000000-0000-0000-0000-000000000001"
+        self.assertEqual(room_for_id(pet_id), room_for_id(pet_id))
+        self.assertIn(room_for_id(pet_id)["keepsake"], KEEPSAKES)
+        with mock.patch("hearthpet.model.uuid.uuid4", return_value=UUID(pet_id)):
+            pet = Pet.create(NOW)
+        needs = tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection"))
+        self.assertEqual(pet.room, room_for_id(pet_id))
+        self.assertEqual(tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")), needs)
+
+    def test_inventory_defaults_and_validates(self):
+        pet = Pet.create(NOW)
+        legacy = pet.to_dict()
+        del legacy["inventory"]
+        self.assertEqual(Pet(**legacy).inventory, default_inventory())
+        for inventory in (None, {}, {"version": 1, "buttons": 0, "items": [], "selected": "ball", "last_button_day": ""},
+                          {"version": 1, "buttons": True, "items": ["ball"], "selected": "ball", "last_button_day": ""},
+                          {"version": 1, "buttons": 0, "items": ["ball", "ball"], "selected": "ball", "last_button_day": ""},
+                          {"version": 1, "buttons": 0, "items": ["ball"], "selected": "rope", "last_button_day": ""},
+                          {"version": 1, "buttons": 0, "items": ["ball"], "selected": "ball", "last_button_day": "not-a-day"}):
+            with self.subTest(inventory=inventory), self.assertRaises(ValueError):
+                Pet(**(pet.to_dict() | {"inventory": inventory}))
+
+    def test_walk_finds_one_button_per_local_day_without_changing_care(self):
+        pet = Pet.create(NOW)
+        pet.calls["attention"] = {"opened_at": NOW, "deadline": NOW + HOUR, "missed": False}
+        events, message = act(pet, "walk", NOW)
+        self.assertEqual(pet.inventory["buttons"], 1)
+        self.assertIn("button", message)
+        self.assertTrue(any(event["kind"] == "BUTTON_FOUND" for event in events))
+        act(pet, "walk", NOW + 10 * 60)
+        self.assertEqual(pet.inventory["buttons"], 1)
+        pet.calls["attention"] = {"opened_at": NOW + 24 * HOUR, "deadline": NOW + 25 * HOUR, "missed": False}
+        act(pet, "walk", NOW + 24 * HOUR)
+        self.assertEqual(pet.inventory["buttons"], 2)
+
+    def test_buy_and_select_toys_are_cosmetic(self):
+        pet = Pet.create(NOW)
+        pet.inventory["buttons"] = TOYS["rope"]["price"]
+        needs = tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection"))
+        events, message = act(pet, "buy", NOW, "rope")
+        self.assertIn("rope", message)
+        self.assertEqual(pet.inventory, {"version": 1, "buttons": 0, "items": ["ball", "rope"], "selected": "rope", "last_button_day": ""})
+        self.assertTrue(any(event["kind"] == "TOY_ADDED" for event in events))
+        self.assertEqual(tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")), needs)
+        act(pet, "select", NOW, "ball")
+        self.assertEqual(pet.inventory["selected"], "ball")
+        _, message = act(pet, "buy", NOW, "bell")
+        self.assertIn("needs 3 buttons", message)
+        with self.assertRaises(ValueError):
+            act(pet, "select", NOW, "missing")
+
+    def test_room_cycles_without_changing_care(self):
+        pet = Pet.create(NOW)
+        pet.calls["attention"] = {"opened_at": NOW, "deadline": NOW + HOUR, "missed": False}
+        needs = tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection"))
+        next_attention = pet.next_attention
+        events, message = act(pet, "room", NOW)
+        self.assertEqual(pet.room["style"], "cozy")
+        self.assertIn("cozy hearth", message)
+        self.assertEqual(tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")), needs)
+        self.assertIn("attention", pet.calls)
+        self.assertEqual(pet.next_attention, next_attention)
+        self.assertEqual(events[-1]["need"], "room")
+        pet.sleeping = True
+        act(pet, "room", NOW)
+        self.assertEqual(pet.room["style"], "night")
+
     def test_fetch_personality_effects_and_attention_recovery(self):
         effects = {
             "curious": (16, -8, 3, 3 * HOUR),
@@ -210,6 +316,17 @@ class SimulationTests(unittest.TestCase):
         self.assertEqual(pet.next_attention, NOW + 4 * HOUR)
         self.assertNotIn("attention", pet.calls)
         self.assertTrue(any(event["kind"] == "CARE_SUCCESS" for event in events))
+        self.assertEqual(pet.walk_until, NOW + 5 * 60)
+
+    def test_walk_is_visual_only_without_attention(self):
+        pet = Pet.create(NOW)
+        needs = tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection"))
+        events, message = act(pet, "walk", NOW)
+        self.assertIn("five-minute", message)
+        self.assertEqual(events, [])
+        self.assertEqual(pet.walk_until, NOW + 5 * 60)
+        self.assertEqual(tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")), needs)
+        self.assertNotIn("walk", pet.cooldowns)
 
     def test_walk_respects_sleep_energy_and_cooldown(self):
         pet = Pet.create(NOW)
@@ -221,6 +338,7 @@ class SimulationTests(unittest.TestCase):
         _, message = act(pet, "walk", NOW)
         self.assertIn("more energy", message)
         pet.energy = 85
+        pet.calls["attention"] = {"opened_at": NOW, "deadline": NOW + HOUR, "missed": False}
         act(pet, "walk", NOW)
         happiness = pet.happiness
         _, message = act(pet, "walk", NOW + 1)
@@ -263,6 +381,7 @@ class SimulationTests(unittest.TestCase):
         self.assertEqual(pet.species, "dog")
         act(pet, "fetch", NOW)
         self.assertEqual(snapshot(pet, [], NOW)["mood"], "fetch")
+        pet.calls["attention"] = {"opened_at": NOW, "deadline": NOW + HOUR, "missed": False}
         act(pet, "walk", NOW)
         self.assertEqual(snapshot(pet, [], NOW)["mood"], "walk")
         for session in range(3):
@@ -270,6 +389,17 @@ class SimulationTests(unittest.TestCase):
         self.assertEqual(snapshot(pet, [], NOW + 30 * 60)["mood"], "trick")
         act(pet, "sleep", NOW + 30 * 60 + 1)
         self.assertEqual(snapshot(pet, [], NOW + 30 * 60 + 1)["mood"], "sleep")
+
+    def test_action_moods_are_exposed_for_the_sprite(self):
+        for action, mood in {"feed": "eat", "treat": "eat", "pet": "happy", "play": "play",
+                             "fetch": "fetch", "walk": "walk", "train": "trick", "clean": "happy",
+                              "room": "idle"}.items():
+            with self.subTest(action=action):
+                pet = Pet.create(NOW)
+                if action == "walk":
+                    pet.calls["attention"] = {"opened_at": NOW, "deadline": NOW + HOUR, "missed": False}
+                act(pet, action, NOW)
+                self.assertEqual(snapshot(pet, [], NOW)["mood"], mood)
 
     def test_waybar_escapes_user_text(self):
         p = Pet.create(NOW, "<Biscuit>")
@@ -280,6 +410,8 @@ class SimulationTests(unittest.TestCase):
         data = snapshot(pet, [], NOW)
         self.assertEqual(data["personality"], pet.personality)
         self.assertEqual((data["training"], data["trick"]), (0, ""))
+        self.assertEqual(data["room"], pet.room)
+        self.assertEqual(data["inventory"], {key: pet.inventory[key] for key in ("buttons", "items", "selected")})
 
 
 class StorageTests(unittest.TestCase):
@@ -309,7 +441,7 @@ class StorageTests(unittest.TestCase):
 
     def test_personality_persists_through_fetch_transaction(self):
         pet, *_ = self.store.transact(NOW)
-        after, history, message, _ = Store(self.path).transact(NOW, action="fetch")
+        after, history, message, _, _ = Store(self.path).transact(NOW, action="fetch")
         self.assertEqual(after.personality, pet.personality)
         self.assertIn("imaginary ball", message)
         self.assertTrue(any(event["kind"] == "ACTION" and event["need"] == "fetch" for event in history))
@@ -325,13 +457,50 @@ class StorageTests(unittest.TestCase):
         result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "walk"],
                                 text=True, capture_output=True, check=True)
         data = json.loads(result.stdout)
-        self.assertEqual(data["mood"], "walk")
-        self.assertEqual(data["history"][0]["need"], "walk")
+        self.assertEqual(data["mood"], "idle")
+        self.assertGreater(data["walk_until"], NOW)
+        self.assertEqual(data["history"][0]["kind"], "BIRTH")
+
+    def test_room_persists_through_cli(self):
+        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "room"],
+                                text=True, capture_output=True, check=True)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["room"]["style"], "cozy")
+        self.assertEqual(data["history"][0]["need"], "room")
+        restored, *_ = Store(self.path).transact(NOW)
+        self.assertEqual(restored.room, data["room"])
+
+    def test_inventory_persists_through_cli(self):
+        pet, *_ = self.store.transact(NOW)
+        pet.inventory["buttons"] = 2
+        with self.store.connect() as db:
+            db.execute("UPDATE pets SET state=?", (json.dumps(pet.to_dict()),))
+        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "buy", "rope"],
+                                text=True, capture_output=True, check=True)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["inventory"], {"buttons": 0, "items": ["ball", "rope"], "selected": "rope"})
+        self.assertEqual(data["history"][0]["need"], "buy")
+        restored, *_ = Store(self.path).transact(NOW)
+        self.assertEqual(restored.inventory["selected"], "rope")
+
+    def test_furniture_persists_through_cli(self):
+        pet, *_ = self.store.transact(NOW)
+        pet.inventory["buttons"] = 2
+        with self.store.connect() as db:
+            db.execute("UPDATE pets SET state=?", (json.dumps(pet.to_dict()),))
+        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "buy", "cushion"],
+                                text=True, capture_output=True, check=True)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["room"]["furniture"], ["cushion"])
+        self.assertEqual(data["room"]["placed"], ["cushion"])
+        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "place", "cushion"],
+                                text=True, capture_output=True, check=True)
+        self.assertEqual(json.loads(result.stdout)["room"]["placed"], [])
 
     def test_training_persists_and_cli_exposes_trick_state(self):
         self.store.transact(NOW)
         for session in range(3):
-            pet, history, _, _ = self.store.transact(NOW + session * 15 * 60, action="train")
+            pet, history, _, _, _ = self.store.transact(NOW + session * 15 * 60, action="train")
         self.assertEqual(pet.trick, SIGNATURE_TRICKS[pet.personality])
         self.assertTrue(any(event["kind"] == "TRICK_LEARNED" for event in history))
         result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "status"],
@@ -339,12 +508,102 @@ class StorageTests(unittest.TestCase):
         data = json.loads(result.stdout)
         self.assertEqual((data["training"], data["trick"]), (3, pet.trick))
 
+    def test_egg_roster_hatches_then_requires_a_name(self):
+        pet, *_ = self.store.transact(NOW)
+        pet.inventory["buttons"] = 10
+        with self.store.connect() as db:
+            db.execute("UPDATE pets SET state=?", (json.dumps(pet.to_dict()),))
+        active, history, message, _, roster = self.store.transact(NOW, adopt_species="dog")
+        self.assertEqual(active.id, pet.id)
+        self.assertEqual(active.inventory["buttons"], 0)
+        self.assertEqual(len(roster), 2)
+        self.assertEqual(roster[1]["kind"], "egg")
+        egg_id = roster[1]["egg"]["id"]
+        egg, history, _, notice, roster = self.store.transact(NOW + 2 * HOUR, select_pet=egg_id, claim_notice=True)
+        self.assertIsInstance(egg, dict)
+        self.assertTrue(egg["hatched_at"])
+        self.assertIn("has hatched", notice)
+        with self.assertRaises(ValueError):
+            self.store.transact(NOW + 2 * HOUR, action="pet")
+        named, history, message, _, roster = self.store.transact(NOW + 2 * HOUR, hatch_name="Miso")
+        self.assertEqual((named.name, named.species), ("Miso", "dog"))
+        self.assertIn("hatches", message)
+        self.assertEqual([member["kind"] for member in roster], ["pet", "pet"])
+        self.assertTrue(any(event["kind"] == "BIRTH" for event in history))
+
+    def test_roster_caps_eggs_and_advances_unselected_pets(self):
+        pet, *_ = self.store.transact(NOW)
+        pet.inventory["buttons"] = 30
+        with self.store.connect() as db:
+            db.execute("UPDATE pets SET state=?", (json.dumps(pet.to_dict()),))
+        _, _, _, _, roster = self.store.transact(NOW, adopt_species="dog")
+        _, _, _, _, roster = self.store.transact(NOW, adopt_species="dog")
+        self.assertEqual(len(roster), 3)
+        with self.assertRaises(ValueError):
+            self.store.transact(NOW, adopt_species="dog")
+        with self.assertRaises(ValueError):
+            self.store.transact(NOW, adopt_species="random")
+        egg_id = roster[1]["egg"]["id"]
+        self.store.transact(NOW + 2 * HOUR, select_pet=egg_id, hatch_name="Miso")
+        selected, _, _, _, roster = self.store.transact(NOW + 2 * HOUR + 60, select_pet=pet.id)
+        self.assertGreater(selected.hunger, pet.hunger)
+
+    def test_version_one_save_upgrades_to_roster_schema_without_resetting_pet(self):
+        legacy = Pet.create(NOW)
+        path = Path(self.temp.name) / "legacy.sqlite3"
+        with sqlite3.connect(path) as db:
+            db.executescript("""
+                CREATE TABLE pets (id TEXT PRIMARY KEY, state TEXT NOT NULL);
+                CREATE TABLE events (id INTEGER PRIMARY KEY, pet_id TEXT NOT NULL, at REAL NOT NULL,
+                    kind TEXT NOT NULL, message TEXT NOT NULL, need TEXT);
+                PRAGMA user_version=1;
+            """)
+            db.execute("INSERT INTO pets(id,state) VALUES(?,?)", (legacy.id, json.dumps(legacy.to_dict())))
+        store = Store(path)
+        restored, _, _, _, roster = store.transact(NOW)
+        self.assertEqual(restored.id, legacy.id)
+        self.assertEqual([member["kind"] for member in roster], ["pet"])
+        with store.connect() as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertTrue(db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='eggs'").fetchone())
+
     def test_invalid_action_rolls_back(self):
         self.store.transact(NOW)
         with self.assertRaises(ValueError):
             self.store.transact(NOW + 3600, action="unknown")
-        p, _, _, _ = self.store.transact(NOW)
+        p, _, _, _, _ = self.store.transact(NOW)
         self.assertEqual(p.updated_at, NOW)
+
+    def test_invalid_room_is_not_rewritten(self):
+        pet, *_ = self.store.transact(NOW)
+        state = json.dumps(pet.to_dict() | {"room": {"version": 1, "style": "missing"}})
+        with self.store.connect() as db:
+            db.execute("UPDATE pets SET state=?", (state,))
+        with self.assertRaises(ValueError):
+            self.store.transact(NOW + 60, action="pet")
+        with self.store.connect() as db:
+            self.assertEqual(db.execute("SELECT state FROM pets").fetchone()[0], state)
+
+    def test_invalid_inventory_purchase_is_not_rewritten(self):
+        pet, *_ = self.store.transact(NOW)
+        state = json.dumps(pet.to_dict())
+        with self.assertRaises(ValueError):
+            self.store.transact(NOW + 60, action="buy", item="missing")
+        with self.store.connect() as db:
+            self.assertEqual(db.execute("SELECT state FROM pets").fetchone()[0], state)
+
+    def test_legacy_inventory_upgrade_persists_only_after_success(self):
+        pet, *_ = self.store.transact(NOW)
+        legacy = pet.to_dict()
+        del legacy["inventory"]
+        with self.store.connect() as db:
+            db.execute("UPDATE pets SET state=?", (json.dumps(legacy),))
+        with self.assertRaises(ValueError):
+            self.store.transact(NOW + 60, action="buy", item="missing")
+        with self.store.connect() as db:
+            self.assertEqual(json.loads(db.execute("SELECT state FROM pets").fetchone()[0]), legacy)
+        upgraded, *_ = self.store.transact(NOW)
+        self.assertEqual(upgraded.inventory, default_inventory())
 
     def test_concurrent_clicks_share_cooldown(self):
         self.store.transact(NOW)
@@ -362,7 +621,7 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(bad.read_bytes(), b"this is the only copy of my pet")
 
     def test_newer_schema_rejected(self):
-        with sqlite3.connect(self.path) as db:
+        with self.store.connect() as db:
             db.execute("PRAGMA user_version=99")
         with self.assertRaises(ValueError):
             Store(self.path)
@@ -370,27 +629,27 @@ class StorageTests(unittest.TestCase):
     def test_notification_claimed_once(self):
         p, *_ = self.store.transact(NOW)
         p.hunger = 65
-        with sqlite3.connect(self.path) as db:
+        with self.store.connect() as db:
             db.execute("UPDATE pets SET state=?", (json.dumps(p.to_dict()),))
-        _, _, _, notice = self.store.transact(NOW + 60, claim_notice=True)
+        _, _, _, notice, _ = self.store.transact(NOW + 60, claim_notice=True)
         self.assertIsNotNone(notice)
-        _, _, _, duplicate = self.store.transact(NOW + 60, claim_notice=True)
+        _, _, _, duplicate, _ = self.store.transact(NOW + 60, claim_notice=True)
         self.assertIsNone(duplicate)
 
     def test_answered_call_is_not_notified_later(self):
         p, *_ = self.store.transact(NOW)
         p.hunger = 70
-        with sqlite3.connect(self.path) as db:
+        with self.store.connect() as db:
             db.execute("UPDATE pets SET state=?", (json.dumps(p.to_dict()),))
-        p, _, _, _ = self.store.transact(NOW + 60, action="feed")
+        p, _, _, _, _ = self.store.transact(NOW + 60, action="feed")
         self.assertNotIn("hunger", p.calls)
-        _, _, _, notice = self.store.transact(NOW + 60, claim_notice=True)
+        _, _, _, notice, _ = self.store.transact(NOW + 60, claim_notice=True)
         self.assertIsNone(notice)
 
     def test_offline_return_history_is_reverse_chronological(self):
         start = NOW + 10 * HOUR + 55 * 60
         self.store.transact(start)
-        _, history, _, _ = self.store.transact(start + 10 * HOUR)
+        _, history, _, _, _ = self.store.transact(start + 10 * HOUR)
         timestamps = [event["at"] for event in history]
         self.assertEqual(timestamps, sorted(timestamps, reverse=True))
         self.assertEqual(history[0]["kind"], "RETURN")
@@ -403,7 +662,11 @@ class StorageTests(unittest.TestCase):
     def test_backup_is_restorable_and_never_overwrites(self):
         original, *_ = self.store.transact(NOW, name="Crumb")
         backup = Path(self.temp.name) / "crumb.sqlite3"
-        self.assertEqual(self.store.backup(backup), backup)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", ResourceWarning)
+            self.assertEqual(self.store.backup(backup), backup)
+            gc.collect()
+        self.assertFalse([warning for warning in caught if issubclass(warning.category, ResourceWarning)])
         restored, history, *_ = Store(backup).transact(NOW)
         self.assertEqual(restored.id, original.id)
         self.assertTrue(any(event["kind"] == "BIRTH" for event in history))
@@ -508,9 +771,17 @@ printf '%s\\n' "$*" >> "$HOME/commands"
             self.assertIn("Installed local.hearth-pet", result.stdout)
             plugin = home / "config/omarchy/plugins/local.hearth-pet"
             self.assertTrue((plugin / "hearthpet/engine.py").is_file())
+            self.assertTrue((plugin / "desktop-context").is_file())
+            self.assertTrue((plugin / "integrations/desktop_context.py").is_file())
+            self.assertTrue((plugin / "RoamingPet.qml").is_file())
+            self.assertTrue((plugin / "EggSprite.qml").is_file())
             self.assertTrue((plugin / "assets/Blob.js").is_file())
             self.assertTrue((plugin / "assets/Dog.js").is_file())
             self.assertTrue((plugin / "assets/Coat.js").is_file())
+            self.assertTrue((plugin / "assets/Props.js").is_file())
+            self.assertTrue((plugin / "assets/Room.js").is_file())
+            self.assertTrue((plugin / "assets/Toys.js").is_file())
+            self.assertTrue((plugin / "assets/Furniture.js").is_file())
             self.assertTrue((plugin / "hearthpet/appearance.py").is_file())
             self.assertFalse((plugin / "hearthpet/__pycache__").exists())
             self.assertNotIn(str(project), (plugin / "Service.qml").read_text())

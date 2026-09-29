@@ -65,15 +65,17 @@ install_plugin() {
 
     install -d -- "$plugin_dir"
     cp -- "$root_dir/manifest.json" "$root_dir/Service.qml" "$root_dir/BarWidget.qml" \
-        "$root_dir/PetPanel.qml" "$root_dir/PetSprite.qml" "$root_dir/pet" "$plugin_dir/"
-    install -d -- "$plugin_dir/assets" "$plugin_dir/hearthpet"
-    cp -- "$root_dir/assets/Blob.js" "$root_dir/assets/Dog.js" "$root_dir/assets/Coat.js" "$plugin_dir/assets/"
+        "$root_dir/PetPanel.qml" "$root_dir/PetSprite.qml" "$root_dir/EggSprite.qml" "$root_dir/RoamingPet.qml" "$root_dir/pet" "$root_dir/desktop-context" "$plugin_dir/"
+    install -d -- "$plugin_dir/assets" "$plugin_dir/hearthpet" "$plugin_dir/integrations"
+    cp -- "$root_dir/assets/Blob.js" "$root_dir/assets/Dog.js" "$root_dir/assets/Coat.js" \
+        "$root_dir/assets/Props.js" "$root_dir/assets/Room.js" "$root_dir/assets/Toys.js" "$root_dir/assets/Furniture.js" "$plugin_dir/assets/"
     cp -- "$root_dir/hearthpet/__init__.py" "$root_dir/hearthpet/cli.py" \
         "$root_dir/hearthpet/engine.py" "$root_dir/hearthpet/model.py" \
         "$root_dir/hearthpet/appearance.py" \
         "$root_dir/hearthpet/notifications.py" "$root_dir/hearthpet/presentation.py" \
-        "$root_dir/hearthpet/species.json" "$root_dir/hearthpet/store.py" "$plugin_dir/hearthpet/"
-    chmod 755 "$plugin_dir/pet"
+         "$root_dir/hearthpet/species.json" "$root_dir/hearthpet/store.py" "$plugin_dir/hearthpet/"
+    cp -- "$root_dir/integrations/__init__.py" "$root_dir/integrations/desktop_context.py" "$plugin_dir/integrations/"
+    chmod 755 "$plugin_dir/pet" "$plugin_dir/desktop-context"
 
     if [[ -n "$database" ]]; then
         sed -i "s|property string database: \"\"|property string database: \"$database\"|" "$plugin_dir/Service.qml"

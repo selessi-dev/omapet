@@ -15,8 +15,16 @@ def main():
     parser.add_argument("--db", help="Alternate SQLite save (useful for isolated development)")
     parser.add_argument("--json", action="store_true", help="Machine-readable snapshot")
     sub = parser.add_subparsers(dest="command", required=True)
-    for cmd in ("status", "history", "stream", "waybar", *ACTIONS):
-        sub.add_parser(cmd)
+    for cmd in ("status", "history", "stream", "waybar", "select-pet", "adopt", "hatch", "check-in", *ACTIONS):
+        command = sub.add_parser(cmd)
+        if cmd in ("buy", "select", "place"):
+            command.add_argument("item")
+        if cmd == "select-pet":
+            command.add_argument("pet_id")
+        if cmd == "adopt":
+            command.add_argument("species")
+        if cmd == "hatch":
+            command.add_argument("name")
     sub.add_parser("name").add_argument("name")
     sub.add_parser("notifications").add_argument("enabled", choices=("on", "off"))
     sub.add_parser("backup").add_argument("destination")
@@ -32,13 +40,15 @@ def main():
             return 0
         while True:
             now = time.time()
-            p, history, message, notice = store.transact(
-                now, action=args.command if args.command in ACTIONS else None,
+            p, history, message, notice, roster = store.transact(
+                now, action=args.command if args.command in ACTIONS else None, item=getattr(args, "item", None),
                 name=getattr(args, "name", None),
                 notifications=(args.enabled == "on") if hasattr(args, "enabled") else None,
-                claim_notice=args.command == "stream")
-            data = snapshot(p, history, now, message)
-            if args.command == "history":
+                claim_notice=args.command == "stream", select_pet=getattr(args, "pet_id", None),
+                adopt_species=getattr(args, "species", None), hatch_name=getattr(args, "name", None) if args.command == "hatch" else None,
+                check_in=args.command == "check-in")
+            data = snapshot(p, history, now, message, roster)
+            if args.command == "history" and data["kind"] == "pet":
                 history = store.history(p.id)
             if args.command == "waybar":
                 print(json.dumps(waybar(data)), flush=True)
@@ -48,7 +58,10 @@ def main():
                 for e in reversed(history):
                     print(time.strftime("%b %d %H:%M", time.localtime(e["at"])), e["kind"], e["message"])
             else:
-                print(f'{p.name} · {p.species} · {p.stage} · {data["age_days"]:g} days old\n{data["line"]}')
+                if data["kind"] == "egg":
+                    print(f'{data["name"]} · {data["species"]}\n{data["line"]}')
+                else:
+                    print(f'{p.name} · {p.species} · {p.stage} · {data["age_days"]:g} days old\n{data["line"]}')
             if args.command != "stream":
                 break
             send(notice)
