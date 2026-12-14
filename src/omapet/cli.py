@@ -19,6 +19,8 @@ def main():
         command = sub.add_parser(cmd)
         if cmd in ("buy", "select", "place"):
             command.add_argument("item")
+        if cmd == "treat":
+            command.add_argument("item", nargs="?", default=None)
         if cmd == "select-pet":
             command.add_argument("pet_id")
         if cmd == "adopt":

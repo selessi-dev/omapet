@@ -40,7 +40,7 @@ Replace the current rigid 5-minute static walk with a genuinely cozy, non-invasi
 
 ---
 
-## Milestone 2 — Gentle Rhythm & Cozy Care (Anti-Tamagotchi Pass)
+## Milestone 2 — Gentle Rhythm & Cozy Care (Complete ✓)
 
 Shift the simulation from Tamagotchi upkeep to a relaxing, rewarding daily companion.
 

@@ -1,6 +1,7 @@
 """Serializable domain state. Rendering and desktop APIs never enter this layer."""
 from datetime import date
 from dataclasses import asdict, dataclass, field
+from hashlib import sha256
 import json
 from pathlib import Path
 import uuid
@@ -21,10 +22,50 @@ FURNITURE = {
     "shelf": {"label": "Shelf", "price": 3},
     "stool": {"label": "Stool", "price": 4},
 }
+TREATS = {
+    "biscuit": {"label": "Peanut Biscuit"},
+    "salmon": {"label": "Salmon Bite"},
+    "bone": {"label": "Honey Bone"},
+    "berry": {"label": "Sweet Berry"},
+    "cheese": {"label": "Cheddar Cube"},
+    "catnip": {"label": "Minty Leaf"},
+}
+DAILY_BUTTON_LIMIT = 3
 
 
 def personality_for_id(pet_id):
     return PERSONALITIES[uuid.UUID(pet_id).int % len(PERSONALITIES)]
+
+
+def preferences_for_id(pet_id, species="dog"):
+    identity = uuid.UUID(pet_id).bytes
+    treat_pool = ("salmon", "catnip", "cheese", "biscuit") if species == "cat" else ("biscuit", "bone", "cheese", "berry", "salmon")
+    toy_pool = tuple(TOYS)
+    treat_digest = int.from_bytes(sha256(b"omapet:pref:v1:treat:" + identity).digest(), "big")
+    toy_digest = int.from_bytes(sha256(b"omapet:pref:v1:toy:" + identity).digest(), "big")
+    return {
+        "version": 1,
+        "favorite_treat": treat_pool[treat_digest % len(treat_pool)],
+        "favorite_toy": toy_pool[toy_digest % len(toy_pool)],
+        "treat_known": False,
+        "toy_known": False,
+    }
+
+
+def normalize_preferences(value, pet_id, species="dog"):
+    if not value:
+        return preferences_for_id(pet_id, species)
+    if not isinstance(value, dict) or set(value) != {"version", "favorite_treat", "favorite_toy", "treat_known", "toy_known"}:
+        raise ValueError("Invalid pet preferences")
+    if type(value["version"]) is not int or value["version"] != 1:
+        raise ValueError("Unsupported preferences version")
+    if value["favorite_treat"] not in TREATS:
+        raise ValueError(f"Unknown favorite treat: {value['favorite_treat']}")
+    if value["favorite_toy"] not in TOYS:
+        raise ValueError(f"Unknown favorite toy: {value['favorite_toy']}")
+    if not isinstance(value["treat_known"], bool) or not isinstance(value["toy_known"], bool):
+        raise ValueError("Preference discovery flags must be boolean")
+    return dict(value)
 
 
 def default_room():
@@ -40,7 +81,6 @@ def normalize_room(value):
     if not isinstance(value, dict):
         raise ValueError("Invalid room identity")
     if type(value.get("version")) is int and value["version"] == 1 and set(value) == {"version", "style"} and value["style"] in ROOM_STYLES:
-        # Version-one hearths gain no new visible object when saved again.
         value = {"version": 2, "style": value["style"], "keepsake": "none"}
     if type(value.get("version")) is int and value["version"] == 2 and set(value) == {"version", "style", "keepsake"}:
         if value["style"] not in ROOM_STYLES:
@@ -67,11 +107,15 @@ def normalize_room(value):
 
 
 def default_inventory():
-    return {"version": 1, "buttons": 0, "items": ["ball"], "selected": "ball", "last_button_day": ""}
+    return {"version": 1, "buttons": 0, "items": ["ball"], "selected": "ball", "last_button_day": "", "daily_buttons": 0}
 
 
 def normalize_inventory(value):
-    if not isinstance(value, dict) or set(value) != {"version", "buttons", "items", "selected", "last_button_day"}:
+    if not isinstance(value, dict):
+        raise ValueError("Invalid inventory")
+    base_keys = {"version", "buttons", "items", "selected", "last_button_day"}
+    keys = set(value)
+    if keys != base_keys and keys != (base_keys | {"daily_buttons"}):
         raise ValueError("Invalid inventory")
     if type(value["version"]) is not int or value["version"] != 1:
         raise ValueError("Unsupported inventory version")
@@ -90,8 +134,16 @@ def normalize_inventory(value):
             date.fromisoformat(value["last_button_day"])
         except ValueError as exc:
             raise ValueError("Invalid button reward day") from exc
+    if "daily_buttons" in value:
+        daily_buttons = value["daily_buttons"]
+        if type(daily_buttons) is not int or not 0 <= daily_buttons <= DAILY_BUTTON_LIMIT:
+            raise ValueError("Invalid daily button count")
+    else:
+        daily_buttons = 1 if value["last_button_day"] else 0
     return {"version": 1, "buttons": value["buttons"], "items": list(value["items"]),
-            "selected": value["selected"], "last_button_day": value["last_button_day"]}
+            "selected": value["selected"], "last_button_day": value["last_button_day"],
+            "daily_buttons": daily_buttons}
+
 
 @dataclass
 class Pet:
@@ -124,11 +176,13 @@ class Pet:
     appearance: dict = field(default_factory=classic_appearance)
     room: dict = field(default_factory=default_room)
     inventory: dict = field(default_factory=default_inventory)
+    preferences: dict = field(default_factory=dict)
 
     def __post_init__(self):
         validate_appearance(self.appearance)
         self.room = normalize_room(self.room)
         self.inventory = normalize_inventory(self.inventory)
+        self.preferences = normalize_preferences(self.preferences, self.id, self.species)
         if self.personality not in PERSONALITIES:
             raise ValueError(f"Unknown personality: {self.personality}")
         if not isinstance(self.training, int) or not 0 <= self.training <= 3:
@@ -156,7 +210,8 @@ class Pet:
             raise ValueError("Name must be 1–40 printable characters")
         pet_id = str(uuid.uuid4())
         return cls(pet_id, name.strip(), species, now, now, personality=personality_for_id(pet_id),
-                   next_attention=now + 3 * 3600, appearance=appearance_for_id(pet_id), room=room_for_id(pet_id))
+                   next_attention=now + 3 * 3600, appearance=appearance_for_id(pet_id),
+                   room=room_for_id(pet_id), preferences=preferences_for_id(pet_id, species))
 
     def to_dict(self):
         return asdict(self)

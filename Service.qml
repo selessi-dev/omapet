@@ -103,6 +103,13 @@ Item {
         return true
     }
 
+    function requestTreat(snack) {
+        if (action.running) return false
+        care(snack ? ["treat", snack] : ["treat"])
+        if (pet && pet.kind === "pet" && !pet.sleeping && pet.settings?.roaming) desktopTreat()
+        return true
+    }
+
     function requestRoaming(mode) {
         if (["on", "off", "toggle"].indexOf(mode) < 0 || action.running) return false
         care(["roam", mode])
@@ -157,6 +164,9 @@ Item {
         target: "omapet"
         function care(actionName: string): string {
             return root.requestCare(actionName) ? "started" : "unavailable"
+        }
+        function treat(snack: string): string {
+            return root.requestTreat(snack) ? "started" : "unavailable"
         }
         function notifications(enabled: bool): string {
             return root.requestNotifications(enabled) ? "started" : "unavailable"

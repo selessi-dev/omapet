@@ -31,7 +31,7 @@ observing an active save without a write.
 | `status` | Shows the current pet state. | Advances and persists elapsed time. |
 | `name NAME` | Renames the pet. | Name must be 1-40 printable characters. |
 | `feed` | Reduces hunger by 35 and can close a hunger call. | Refuses below 15 hunger. |
-| `treat` | Reduces hunger by 8; raises happiness by 7 and affection by 1. | 30-minute cooldown. |
+| `treat [SNACK]` | Gives a cozy treat (`biscuit`, `salmon`, `bone`, `berry`, `cheese`, `catnip`). Discovering a pet's favorite treat gives bonus Bond & joy! | 5-minute cooldown. |
 | `pet` | Raises happiness by 6 and affection by 2; answers attention. | 60-second cooldown. |
 | `play` | Raises happiness by 20 and affection by 3; costs 10 energy, 5 hunger, and 4 cleanliness. | Needs 15 energy; 2-minute cooldown. |
 | `fetch` | Answers attention with personality-specific happiness, energy, affection, and attention-delay effects. | Needs 15 energy; 3-minute cooldown. |
@@ -99,6 +99,7 @@ The native plugin exposes matching action routes through `omarchy-shell`:
 
 ```sh
 omarchy-shell omapet care pet
+omarchy-shell omapet treat salmon
 omarchy-shell omapet buy rope
 omarchy-shell omapet select rope
 omarchy-shell omapet place cushion

@@ -16,6 +16,7 @@ Column {
     readonly property var keepsake: Room.keepsakeFor(pet?.room)
     property bool showHistory: false
     property bool showInventory: false
+    property bool showTreats: false
     property string actionDeck: "care"
 
     readonly property color contentForeground: Commons.Color.popups.text
@@ -45,12 +46,16 @@ Column {
             showHistory = false
             showInventory = false
         }
+        if (deck !== "care") {
+            showTreats = false
+        }
     }
 
     function runDeckAction(action) {
         if (!service) return
         if (action === "toss") { service.requestDesktopToss(); return }
         if (action === "drop_treat") { service.requestDesktopTreat(); return }
+        if (action === "treats") { showTreats = !showTreats; return }
         if (service.busy) return
         if (action === "history") showHistory = !showHistory
         else if (action === "inventory") showInventory = !showInventory
@@ -64,8 +69,12 @@ Column {
         return Boolean(pet && pet.calls && pet.calls.indexOf(need) >= 0)
     }
 
-    function isMissed(need) {
-        return Boolean(pet && pet.missed_calls && pet.missed_calls.indexOf(need) >= 0)
+    function treatLabel(id) {
+        const list = pet?.treats ?? []
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].id === id) return list[i].label
+        }
+        return id
     }
 
     function formatMemoryTime(epochSeconds) {
@@ -271,10 +280,10 @@ Column {
         color: root.service?.error ? root.contentUrgent : root.contentForeground
         font.family: Style.font.family
         font.pixelSize: Style.font.subtitle
-        height: Style.space(38)
+        height: Style.space(36)
     }
 
-    // Need indicator strip
+    // Gentle Rhythm wish strip (zero urgent alarms or sickness)
     Row {
         visible: !root.isEgg
         width: parent.width
@@ -283,25 +292,23 @@ Column {
         Repeater {
             model: [
                 { need: "hunger", deck: "care", icon: "󰩰", labelKey: "needs.hunger" },
-                { need: "cleanliness", deck: "care", icon: "󰖌", labelKey: "needs.cleanliness" },
-                { need: "health", deck: "care", icon: "󰐂", labelKey: "needs.health" },
+                { need: "cleanliness", deck: "care", icon: "󰦠", labelKey: "needs.cleanliness" },
                 { need: "attention", deck: "play", icon: "󰏩", labelKey: "needs.attention" }
             ]
             Ui.Button {
                 required property var modelData
-                readonly property bool needed: root.hasNeed(modelData.need)
-                readonly property bool missed: root.isMissed(modelData.need)
+                readonly property bool wished: root.hasNeed(modelData.need)
                 width: Style.space(28)
                 height: Style.space(24)
                 horizontalPadding: 0
                 verticalPadding: 0
                 iconText: modelData.icon
                 iconSize: Style.font.iconSmall
-                bordered: needed
-                selected: needed
+                bordered: wished
+                selected: wished
                 focusable: true
-                foreground: missed ? root.contentUrgent : (needed ? root.contentAccent : root.contentMuted)
-                accent: missed ? root.contentUrgent : root.contentAccent
+                foreground: wished ? root.contentAccent : root.contentMuted
+                accent: root.contentAccent
                 tooltipText: strings.t(modelData.labelKey)
                 Accessible.name: strings.t(modelData.labelKey)
                 onClicked: root.selectDeck(modelData.deck)
@@ -311,7 +318,7 @@ Column {
         Text {
             readonly property int openCount: root.pet?.calls ? root.pet.calls.length : 0
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(0, parent.width - 4 * Style.space(28) - 4 * parent.spacing)
+            width: Math.max(0, parent.width - 3 * Style.space(28) - 3 * parent.spacing)
             text: openCount > 0
                 ? strings.tn("needs.waiting", openCount).arg(Commons.I18n.formatNumber(openCount))
                 : strings.t("needs.settled")
@@ -320,6 +327,72 @@ Column {
             color: openCount > 0 ? root.contentForeground : root.contentMuted
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
+        }
+    }
+
+    // Cozy Bond & Mood strip (warm, readable, non-spreadsheet)
+    Column {
+        visible: !root.isEgg && root.pet !== null
+        width: parent.width
+        spacing: Style.spacing.sm
+
+        Row {
+            width: parent.width
+            Text {
+                width: Math.floor(parent.width * 0.65)
+                text: "󰋑 " + strings.t("bond.label").arg(root.pet?.bond?.tier ?? "")
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: root.contentForeground
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+            }
+            Text {
+                width: parent.width - Math.floor(parent.width * 0.65)
+                horizontalAlignment: Text.AlignRight
+                text: Commons.I18n.formatNumber(Math.round(root.pet?.bond?.value ?? 0)) + "%"
+                textFormat: Text.PlainText
+                color: root.contentMuted
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+            }
+        }
+
+        Row {
+            width: parent.width
+            spacing: Style.spacing.md
+            Repeater {
+                model: [
+                    { label: strings.t("meter.full"), value: Math.max(0, 100 - (root.pet?.needs?.hunger ?? 0)) },
+                    { label: strings.t("meter.energy"), value: root.pet?.needs?.energy ?? 0 },
+                    { label: strings.t("meter.joy"), value: root.pet?.needs?.happiness ?? 0 }
+                ]
+                Column {
+                    required property var modelData
+                    width: Math.floor((parent.width - 2 * parent.spacing) / 3)
+                    spacing: 2
+                    Text {
+                        text: modelData.label
+                        textFormat: Text.PlainText
+                        color: root.contentMuted
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.caption
+                    }
+                    Rectangle {
+                        width: parent.width
+                        height: 4
+                        radius: 2
+                        color: Util.alpha(root.contentForeground, 0.14)
+                        Rectangle {
+                            width: Math.max(2, Math.round(parent.width * Math.max(0, Math.min(100, modelData.value)) / 100))
+                            height: parent.height
+                            radius: 2
+                            color: root.contentAccent
+                            Behavior on width { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -438,9 +511,8 @@ Column {
 
         readonly property var commands: root.actionDeck === "care" ? [
             { id: "feed", icon: "󰩰", label: strings.t("action.feed") },
-            { id: "treat", icon: "󰂹", label: strings.t("action.treat") },
-            { id: "clean", icon: "󰦠", label: strings.t("action.clean") },
-            { id: "medicine", icon: "󰐂", label: strings.t("action.medicine") }
+            { id: "treats", icon: "󰂹", label: strings.t("action.treats"), active: root.showTreats },
+            { id: "clean", icon: "󰦠", label: strings.t("action.clean") }
         ] : root.actionDeck === "play" ? [
             { id: "pet", icon: "󱃱", label: strings.t("action.pet") },
             { id: "play", icon: "󰔇", label: strings.t("action.play") },
@@ -482,6 +554,72 @@ Column {
                 foreground: root.contentForeground
                 accent: root.contentAccent
                 onClicked: root.runDeckAction(modelData.id)
+            }
+        }
+    }
+
+    // Cozy Treat Pantry drawer
+    Column {
+        visible: !root.isEgg && root.actionDeck === "care" && root.showTreats
+        width: parent.width
+        spacing: Style.spacing.md
+
+        Row {
+            width: parent.width
+            Text {
+                width: Math.floor(parent.width * 0.5)
+                text: strings.t("treats.title")
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: root.contentMuted
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+            }
+            Text {
+                readonly property string fav: root.pet?.preferences?.favorite_treat ?? ""
+                width: parent.width - Math.floor(parent.width * 0.5)
+                horizontalAlignment: Text.AlignRight
+                text: fav !== "" ? strings.t("treats.hint_known").arg(root.treatLabel(fav)) : strings.t("treats.hint_unknown")
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: fav !== "" ? root.contentAccent : root.contentMuted
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+            }
+        }
+
+        Grid {
+            width: parent.width
+            columns: 3
+            spacing: Style.spacing.md
+
+            Repeater {
+                model: [
+                    { id: "biscuit", icon: "󰆘", shortLabel: "Biscuit" },
+                    { id: "salmon",  icon: "󰩰", shortLabel: "Salmon" },
+                    { id: "bone",    icon: "󰂹", shortLabel: "Bone" },
+                    { id: "berry",   icon: "󰋑", shortLabel: "Berry" },
+                    { id: "cheese",  icon: "󰓎", shortLabel: "Cheese" },
+                    { id: "catnip",  icon: "󱕅", shortLabel: "Mint" }
+                ]
+                Ui.Button {
+                    required property var modelData
+                    readonly property bool isFavorite: Boolean(root.pet?.preferences?.favorite_treat === modelData.id)
+                    width: Math.floor((root.width - 2 * parent.spacing) / 3)
+                    height: Style.space(32)
+                    iconText: modelData.icon
+                    text: modelData.shortLabel + (isFavorite ? " ★" : "")
+                    tooltipText: isFavorite ? strings.t("treats.favorite_tip") : root.treatLabel(modelData.id)
+                    bordered: true
+                    focusable: true
+                    selected: isFavorite
+                    horizontalPadding: Style.spacing.md
+                    enabled: root.pet !== null && !root.service?.busy && !Boolean(root.pet?.sleeping)
+                    opacity: enabled ? 1.0 : 0.45
+                    foreground: root.contentForeground
+                    accent: root.contentAccent
+                    onClicked: root.service.requestTreat(modelData.id)
+                }
             }
         }
     }
@@ -540,11 +678,12 @@ Column {
                     readonly property bool active: Boolean(toy
                         ? root.pet?.inventory?.selected === modelData.id
                         : (root.pet?.room?.placed && root.pet.room.placed.indexOf(modelData.id) >= 0))
+                    readonly property bool isFavToy: Boolean(toy && root.pet?.preferences?.favorite_toy === modelData.id)
                     width: Math.floor((root.width - 2 * parent.spacing) / 3)
                     height: Style.space(34)
                     iconText: modelData.icon
                     text: owned
-                        ? (itemInfo.label + (active ? " ✓" : ""))
+                        ? (itemInfo.label + (isFavToy ? " ★" : (active ? " ✓" : "")))
                         : (itemInfo.label + " · " + Commons.I18n.formatNumber(itemInfo.price))
                     tooltipText: owned
                         ? (active ? strings.t(toy ? "inventory.equipped" : "inventory.placed") : strings.t("inventory.owned"))

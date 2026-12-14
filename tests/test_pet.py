@@ -54,16 +54,16 @@ class SimulationTests(unittest.TestCase):
         for key in ("hunger", "energy", "happiness", "updated_at"):
             self.assertAlmostEqual(getattr(a, key), getattr(b, key))
 
-    def test_call_deadline_and_one_mistake_per_episode(self):
+    def test_gentle_wish_fades_without_mistakes_or_sickness(self):
         p = Pet.create(NOW)
         p.hunger = 65
         events = self.tick(p, 180)
         hungry = [e for e in events if e["need"] == "hunger"]
-        self.assertEqual([e["kind"] for e in hungry], ["NEED_OPENED", "CARE_MISTAKE"])
-        self.assertEqual(hungry[1]["at"] - hungry[0]["at"], HOUR)
-        events, _ = act(p, "feed", p.updated_at)
-        self.assertTrue(any(e["kind"] == "CARE_RECOVERY" for e in events))
+        self.assertEqual([e["kind"] for e in hungry], ["NEED_OPENED"])
+        self.assertFalse(any(e["kind"] == "CARE_MISTAKE" for e in events))
+        self.assertEqual(p.health, 100)
         self.assertNotIn("hunger", p.calls)
+        self.assertLess(p.hunger, 65)
 
     def test_treat_resolves_hunger_call(self):
         p = Pet.create(NOW)
@@ -127,26 +127,25 @@ class SimulationTests(unittest.TestCase):
         self.tick(p, 8 * 60)
         self.assertFalse(p.sleeping)
 
-    def test_dirty_sleep_is_one_mistake(self):
+    def test_dirty_sleep_produces_no_care_mistake(self):
         p = Pet.create(NOW)
         p.cleanliness = 20
         events, _ = act(p, "sleep", NOW)
         act(p, "wake", NOW + 11)
         more, _ = act(p, "sleep", NOW + 22)
-        self.assertEqual(sum(e["kind"] == "CARE_MISTAKE" for e in events + more), 1)
+        self.assertEqual(sum(e["kind"] == "CARE_MISTAKE" for e in events + more), 0)
 
-    def test_action_cooldown_and_recoverability(self):
+    def test_action_cooldown_and_cozy_health_stay_safe(self):
         p = Pet.create(NOW)
         act(p, "pet", NOW)
         affection = p.affection
         act(p, "pet", NOW + 1)
         self.assertEqual(p.affection, affection)
-        p.health = 20
-        act(p, "medicine", NOW)
-        self.assertEqual(p.health, 45)
+        _, msg = act(p, "medicine", NOW)
+        self.assertIn("no medicine needed", msg)
         p.hunger = 99
         self.tick(p, 300)
-        self.assertGreaterEqual(p.health, 20)
+        self.assertEqual(p.health, 100)
 
     def test_species_and_name_validation(self):
         for kwargs in ({"species": "dragon"}, {"name": ""}, {"name": "x\ny"}):
@@ -232,18 +231,16 @@ class SimulationTests(unittest.TestCase):
             with self.subTest(inventory=inventory), self.assertRaises(ValueError):
                 Pet(**(pet.to_dict() | {"inventory": inventory}))
 
-    def test_walk_finds_one_button_per_local_day_without_changing_care(self):
+    def test_answered_wishes_grant_up_to_three_buttons_per_local_day(self):
         pet = Pet.create(NOW)
-        pet.calls["attention"] = {"opened_at": NOW, "deadline": NOW + HOUR, "missed": False}
-        events, message = act(pet, "walk", NOW)
-        self.assertEqual(pet.inventory["buttons"], 1)
-        self.assertIn("button", message)
-        self.assertTrue(any(event["kind"] == "BUTTON_FOUND" for event in events))
-        act(pet, "walk", NOW + 10 * 60)
-        self.assertEqual(pet.inventory["buttons"], 1)
+        for i in range(4):
+            pet.calls["attention"] = {"opened_at": NOW + i * 400, "deadline": NOW + i * 400 + HOUR, "missed": False}
+            pet.energy = 85
+            act(pet, "walk", NOW + i * 400)
+        self.assertEqual(pet.inventory["buttons"], 3)
         pet.calls["attention"] = {"opened_at": NOW + 24 * HOUR, "deadline": NOW + 25 * HOUR, "missed": False}
         act(pet, "walk", NOW + 24 * HOUR)
-        self.assertEqual(pet.inventory["buttons"], 2)
+        self.assertEqual(pet.inventory["buttons"], 4)
 
     def test_buy_and_select_toys_are_cosmetic(self):
         pet = Pet.create(NOW)
@@ -251,7 +248,7 @@ class SimulationTests(unittest.TestCase):
         needs = tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection"))
         events, message = act(pet, "buy", NOW, "rope")
         self.assertIn("rope", message)
-        self.assertEqual(pet.inventory, {"version": 1, "buttons": 0, "items": ["ball", "rope"], "selected": "rope", "last_button_day": ""})
+        self.assertEqual(pet.inventory, {"version": 1, "buttons": 0, "items": ["ball", "rope"], "selected": "rope", "last_button_day": "", "daily_buttons": 0})
         self.assertTrue(any(event["kind"] == "TOY_ADDED" for event in events))
         self.assertEqual(tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")), needs)
         act(pet, "select", NOW, "ball")
@@ -268,7 +265,7 @@ class SimulationTests(unittest.TestCase):
         next_attention = pet.next_attention
         events, message = act(pet, "room", NOW)
         self.assertEqual(pet.room["style"], "cozy")
-        self.assertIn("cozy hearth", message)
+        self.assertIn("cozy room", message)
         self.assertEqual(tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")), needs)
         self.assertIn("attention", pet.calls)
         self.assertEqual(pet.next_attention, next_attention)
@@ -287,15 +284,42 @@ class SimulationTests(unittest.TestCase):
             with self.subTest(personality=personality):
                 pet = Pet.create(NOW)
                 pet.personality = personality
+                pet.preferences["favorite_toy"] = "rope"
                 pet.calls["attention"] = {"opened_at": NOW, "deadline": NOW + HOUR, "missed": False}
                 events, message = act(pet, "fetch", NOW)
-                self.assertIn("imaginary ball", message)
+                self.assertIn("ball", message)
                 self.assertEqual(pet.happiness, 75 + happiness)
                 self.assertEqual(pet.energy, 85 + energy)
-                self.assertEqual(pet.affection, 15 + affection)
+                # +2 bonus bond from answering the gentle wish
+                self.assertEqual(pet.affection, 15 + affection + 2)
                 self.assertEqual(pet.next_attention, NOW + attention_delay)
                 self.assertNotIn("attention", pet.calls)
                 self.assertTrue(any(event["kind"] == "CARE_SUCCESS" for event in events))
+
+    def test_treat_pantry_discovers_favorite_and_boosts_bond(self):
+        pet = Pet.create(NOW)
+        fav = pet.preferences["favorite_treat"]
+        other = "catnip" if fav != "catnip" else "biscuit"
+        self.assertFalse(pet.preferences["treat_known"])
+        start_bond = pet.affection
+        events, msg = act(pet, "treat", NOW, other)
+        self.assertFalse(pet.preferences["treat_known"])
+        self.assertEqual(pet.affection, start_bond + 3)
+        self.assertFalse(any(e["kind"] == "FAVORITE_FOUND" for e in events))
+        events, msg = act(pet, "treat", NOW + 6 * 60, fav)
+        self.assertTrue(pet.preferences["treat_known"])
+        self.assertEqual(pet.affection, start_bond + 3 + 7)
+        self.assertIn("Favorite treat discovered", msg)
+        self.assertTrue(any(e["kind"] == "FAVORITE_FOUND" for e in events))
+        data = snapshot(pet, [], NOW + 6 * 60)
+        self.assertEqual(data["preferences"]["favorite_treat"], fav)
+        self.assertTrue(data["preferences"]["treat_known"])
+
+    def test_bond_tiers_in_snapshot(self):
+        pet = Pet.create(NOW)
+        for val, expected in ((10, "Getting acquainted"), (30, "Cozy pal"), (55, "Best buddy"), (85, "Heart companion")):
+            pet.affection = val
+            self.assertEqual(snapshot(pet, [], NOW)["bond"]["tier"], expected)
 
     def test_fetch_respects_sleep_and_cooldown(self):
         pet = Pet.create(NOW)
@@ -314,8 +338,9 @@ class SimulationTests(unittest.TestCase):
         pet.calls["attention"] = {"opened_at": NOW, "deadline": NOW + HOUR, "missed": False}
         events, message = act(pet, "walk", NOW)
         self.assertIn(PERSONALITY[pet.personality]["walk"], message)
+        # Includes +2 cozy bond bonus for answering the gentle wish
         self.assertEqual((pet.happiness, pet.energy, pet.hunger, pet.cleanliness, pet.affection),
-                         (89, 77, 24, 87, 18))
+                         (89, 77, 24, 87, 20))
         self.assertEqual(pet.next_attention, NOW + 4 * HOUR)
         self.assertNotIn("attention", pet.calls)
         self.assertTrue(any(event["kind"] == "CARE_SUCCESS" for event in events))
@@ -325,7 +350,7 @@ class SimulationTests(unittest.TestCase):
         pet = Pet.create(NOW)
         needs = tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection"))
         events, message = act(pet, "walk", NOW)
-        self.assertIn("five-minute", message)
+        self.assertIn("stroll", message)
         self.assertEqual(events, [])
         self.assertEqual(pet.walk_until, NOW + 5 * 60)
         self.assertEqual(tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")), needs)
@@ -425,24 +450,12 @@ class SimulationTests(unittest.TestCase):
         self.assertIn("hunger", hunger["calls"])
         self.assertEqual(hunger["missed_calls"], [])
 
-        # Unmissed attention call with plenty of time left uses calm wording.
         pet.calls = {"attention": {"opened_at": NOW, "deadline": NOW + 1800, "missed": False}}
-        calm = snapshot(pet, [], NOW + 60)
-        self.assertEqual(calm["mood"], "attention")
-        self.assertIn("little company", calm["line"])
-        self.assertEqual(calm["missed_calls"], [])
-
-        # Unmissed attention call with < 6 minutes remaining shows positive minutes left.
-        urgent = snapshot(pet, [], NOW + 1800 - 180)
-        self.assertEqual(urgent["mood"], "attention")
-        self.assertIn("3 minutes", urgent["line"])
-
-        pet.calls = {"attention": {"opened_at": NOW, "deadline": NOW + HOUR, "missed": True}}
         attention = snapshot(pet, [], NOW + 60)
         self.assertEqual(attention["mood"], "attention")
         self.assertIn("toy basket", attention["line"])
         self.assertIn("attention", attention["calls"])
-        self.assertEqual(attention["missed_calls"], ["attention"])
+        self.assertEqual(attention["missed_calls"], [])
 
         pet.sleeping = True
         pet.energy = 30
@@ -486,7 +499,7 @@ class StorageTests(unittest.TestCase):
         pet, *_ = self.store.transact(NOW)
         after, history, message, _, _ = Store(self.path).transact(NOW, action="fetch")
         self.assertEqual(after.personality, pet.personality)
-        self.assertIn("imaginary ball", message)
+        self.assertIn("ball", message)
         self.assertTrue(any(event["kind"] == "ACTION" and event["need"] == "fetch" for event in history))
 
     def test_cli_fetch_exposes_personality(self):
