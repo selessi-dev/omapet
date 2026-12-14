@@ -1,0 +1,65 @@
+{
+  "bar.waking": "Omapet is waking up",
+  "header.fallback": "A little visitor",
+  "header.prev": "Previous pet",
+  "header.next": "Next pet",
+  "header.close": "Close Omapet",
+  "status.fallback": "Making a cozy corner…",
+  "needs.hunger": "Food needed",
+  "needs.cleanliness": "Wash needed",
+  "needs.health": "Medicine needed",
+  "needs.attention": "Company needed",
+  "needs.waiting": {
+    "one": "%1 need waiting",
+    "other": "%1 needs waiting"
+  },
+  "needs.settled": "All settled",
+  "roster.count": "%1 / %2 at home",
+  "egg.hatched": "The egg has hatched. Give your new friend a name.",
+  "egg.waiting": {
+    "one": "This egg will hatch in about %1 minute.",
+    "other": "This egg will hatch in about %1 minutes."
+  },
+  "egg.placeholder": "Name your new pet",
+  "egg.welcome": "Welcome home",
+  "meta.summary": {
+    "one": "%1 · %2 · %3 day together",
+    "other": "%1 · %2 · %3 days together"
+  },
+  "deck.care": "Care",
+  "deck.play": "Play",
+  "deck.rest": "Rest",
+  "deck.home": "Home",
+  "deck.commands": "%1",
+  "action.feed": "Feed",
+  "action.treat": "Treat",
+  "action.clean": "Wash",
+  "action.medicine": "Medicine",
+  "action.pet": "Pet",
+  "action.play": "Play",
+  "action.fetch": "Fetch",
+  "action.walk": "Walk",
+  "action.trick_show": "Show %1",
+  "action.trick_practice": "Practice %1/3",
+  "action.wake": "Wake up",
+  "action.sleep": "Sleep",
+  "action.room": "Room · %1",
+  "action.inventory": "Bag · %1",
+  "action.history": "Memories",
+  "action.quiet": "Quiet mode",
+  "action.notices": "Care notices",
+  "action.adopt": "Egg · %1",
+  "inventory.title": "Toys & room pieces",
+  "inventory.buttons": {
+    "one": "%1 button available",
+    "other": "%1 buttons available"
+  },
+  "inventory.equipped": "Equipped",
+  "inventory.placed": "Placed",
+  "inventory.owned": "Owned",
+  "inventory.price": {
+    "one": "%1 button",
+    "other": "%1 buttons"
+  },
+  "roaming.pet": "Pet %1"
+}

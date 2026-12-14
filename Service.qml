@@ -12,12 +12,21 @@ Item {
     property double lastDesktopContextErrorAt: 0
     property string feedback: ""
     property string database: ""
-    property var desktopContext: ({ "protocol": 1, "available": false, "locked": false, "fullscreen": false, "idle": "unknown", "workspace": 0, "monitor": "", "platform": null })
+    property var desktopContext: ({
+        "protocol": 1,
+        "available": false,
+        "locked": false,
+        "fullscreen": false,
+        "idle": "unknown",
+        "workspace": 0,
+        "monitor": "",
+        "platform": null
+    })
     property bool awaitingAction: false
     property bool actionResponded: false
     readonly property string error: actionError || streamError
     readonly property bool busy: action.running
-    readonly property string executable: decodeURIComponent(Qt.resolvedUrl("pet").toString().replace(/^file:\/\//, ""))
+    readonly property string executable: decodeURIComponent(Qt.resolvedUrl("omapet").toString().replace(/^file:\/\//, ""))
     readonly property string desktopContextExecutable: decodeURIComponent(Qt.resolvedUrl("desktop-context").toString().replace(/^file:\/\//, ""))
     readonly property var commandPrefix: database ? [executable, "--db", database] : [executable]
 
@@ -29,10 +38,11 @@ Item {
             if (actionResponse) actionError = ""
             else streamError = ""
         } catch (e) {
-            if (actionResponse) actionError = "Could not read the pet action response."
-            else streamError = "Could not read the pet service response."
+            if (actionResponse) actionError = "Could not read the Omapet action response."
+            else streamError = "Could not read the Omapet service response."
         }
     }
+
     function acceptDesktopContext(text) {
         try {
             const data = JSON.parse(text)
@@ -47,10 +57,20 @@ Item {
             desktopContext = data
             desktopContextError = ""
         } catch (e) {
-            desktopContext = ({ "protocol": 1, "available": false, "locked": false, "fullscreen": false, "idle": "unknown", "workspace": 0, "monitor": "", "platform": null })
+            desktopContext = ({
+                "protocol": 1,
+                "available": false,
+                "locked": false,
+                "fullscreen": false,
+                "idle": "unknown",
+                "workspace": 0,
+                "monitor": "",
+                "platform": null
+            })
             reportDesktopContextError("Desktop context is unavailable.")
         }
     }
+
     function reportDesktopContextError(text) {
         desktopContextError = text
         const now = Date.now()
@@ -59,6 +79,7 @@ Item {
             lastDesktopContextErrorAt = now
         }
     }
+
     function care(command) {
         if (action.running) return
         awaitingAction = true
@@ -66,44 +87,52 @@ Item {
         action.command = root.commandPrefix.concat(["--json"], command)
         action.running = true
     }
+
     function requestCare(actionName) {
         if (["feed", "treat", "pet", "play", "fetch", "walk", "train", "room", "clean", "medicine", "sleep", "wake"].indexOf(actionName) < 0 || action.running)
             return false
         care([actionName])
         return true
     }
+
     function requestNotifications(enabled) {
         if (action.running) return false
         care(["notifications", enabled ? "on" : "off"])
         return true
     }
+
     function requestInventory(actionName, item) {
         if (["buy", "select", "place"].indexOf(actionName) < 0 || action.running) return false
         care([actionName, item])
         return true
     }
+
     function requestPetSelection(petId) {
         if (action.running) return false
         care(["select-pet", petId])
         return true
     }
+
     function requestAdoption(species) {
         if (action.running) return false
         care(["adopt", species])
         return true
     }
+
     function requestHatch(name) {
         if (action.running || !name.trim()) return false
         care(["hatch", name.trim()])
         return true
     }
+
     function requestCheckIn() {
         if (action.running) return false
         care(["check-in"])
         return true
     }
+
     IpcHandler {
-        target: "hearth-pet"
+        target: "omapet"
         function care(actionName: string): string {
             return root.requestCare(actionName) ? "started" : "unavailable"
         }
@@ -132,18 +161,20 @@ Item {
             return root.requestCheckIn() ? "started" : "unavailable"
         }
     }
+
     Process {
         id: stream
         command: root.commandPrefix.concat(["stream"])
         running: true
-        stdout: SplitParser { onRead: data => root.accept(data) }
+        stdout: SplitParser { onRead: data => root.accept(data, false) }
         stderr: StdioCollector { onStreamFinished: if (text.trim()) root.streamError = text.trim() }
         onExited: (code, status) => {
-            if (code !== 0) root.streamError = "Pet service stopped. Your save has been kept."
+            if (code !== 0) root.streamError = "Omapet service stopped. Your save has been kept."
             retry.restart()
         }
     }
     Timer { id: retry; interval: 10000; onTriggered: stream.running = true }
+
     Process {
         id: desktopContextStream
         command: [root.desktopContextExecutable, "--stream"]
@@ -153,6 +184,7 @@ Item {
         onExited: desktopContextRetry.restart()
     }
     Timer { id: desktopContextRetry; interval: 10000; onTriggered: desktopContextStream.running = true }
+
     Process {
         id: action
         stdout: StdioCollector {
@@ -168,12 +200,12 @@ Item {
         onRunningChanged: {
             if (!running && root.awaitingAction) {
                 if (!root.actionResponded && !root.actionError)
-                    root.actionError = "Pet action could not start. Your save has been kept."
+                    root.actionError = "Omapet action could not start. Your save has been kept."
                 root.awaitingAction = false
             }
         }
         onExited: (code, status) => {
-            if (code !== 0 && !root.actionError) root.actionError = "Pet action failed. Your save has been kept."
+            if (code !== 0 && !root.actionError) root.actionError = "Omapet action failed. Your save has been kept."
         }
     }
     Timer { id: feedbackTimer; interval: 8000; onTriggered: root.feedback = "" }

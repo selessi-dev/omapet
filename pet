@@ -1,3 +1,0 @@
-#!/usr/bin/python
-from hearthpet.cli import main
-raise SystemExit(main())

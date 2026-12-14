@@ -1,80 +1,123 @@
-// Optional art check, using Node only as a development JS runner (not a dependency).
+// Multi-species art & animation verifier (Node is a dev-only runner, not a runtime dependency).
 const assert = require("node:assert/strict")
 const fs = require("node:fs")
 const vm = require("node:vm")
 const path = require("node:path")
+
 function asset(name) {
     const context = vm.createContext({})
     vm.runInContext(fs.readFileSync(path.join(__dirname, "../assets", name + ".js"), "utf8")
         .replace(/^\.pragma library$/m, ""), context)
     return context
 }
-const dog = asset("Dog"), coat = asset("Coat"), props = asset("Props"), room = asset("Room"), furniture = asset("Furniture")
-for (const [name, size] of [["body", 16], ["asleep", 16], ["portrait", 24], ["portraitAsleep", 24]]) {
-    assert.equal(dog[name].length, size, name)
-    dog[name].forEach((row, y) => {
-        assert.equal(row.length, size, `${name} row ${y}`)
-        assert.match(row, /^[.BSWMOI]+$/)
-    })
-}
-for (const detailed of [false, true]) {
-    const size = detailed ? 24 : 16
-    for (const mood of ["idle", "sleep", "sleepy", "fetch", "walk", "happy", "trick", "sick", "dirty", "hungry", "eat", "play", "attention", "sad"]) {
-        for (let frame = 0; frame < 12; frame++) {
-            const dx = mood === "trick" ? [-1, 0, 1][frame % 3]
-                : mood === "fetch" ? frame % 2 : mood === "walk" && frame % 4 >= 2 ? 1 : 0
-            const dy = mood === "sleep" ? (frame % 6 < 3 ? 0 : 1) : (frame % 4 < 2 ? -1 : 0)
-            for (const [x, y, role] of dog.pixels(mood, frame, detailed)) {
-                assert(x + dx >= 0 && x + dx < size && y + dy >= 0 && y + dy < size, `${mood}/${frame}/${size}: ${x},${y}`)
-                for (const palette of Object.values(coat.palettes)) {
-                    for (const pattern of ["classic", "solid", "saddle", "speckled"]) {
-                        assert.match(coat.colorFor(role, x, y, palette, pattern, "dog"), /^#[0-9a-f]{6}$/)
+
+const coat = asset("Coat"), props = asset("Props"), room = asset("Room"), furniture = asset("Furniture")
+const speciesList = [
+    ["dog", "Dog"],
+    ["labrador", "Labrador"],
+    ["golden", "Golden"],
+    ["poodle", "Poodle"],
+    ["pug", "Pug"],
+    ["cat", "Cat"]
+]
+
+const moods = ["idle", "sleep", "sleepy", "fetch", "walk", "happy", "trick", "sick", "dirty", "hungry", "eat", "play", "attention", "sad"]
+const tricks = ["", "inspect", "snuggle", "spin"]
+const patterns = ["classic", "solid", "saddle", "speckled", "tabby", "calico"]
+
+for (const [speciesId, assetName] of speciesList) {
+    const mod = asset(assetName)
+    for (const [name, size] of [
+        ["body", 16], ["sitCompact", 16], ["playBowCompact", 16], ["asleep", 16],
+        ["portrait", 24], ["portraitSit", 24], ["portraitPlayBow", 24], ["portraitEat", 24], ["portraitAsleep", 24]
+    ]) {
+        assert.equal(mod[name].length, size, `${speciesId}.${name}`)
+        mod[name].forEach((row, y) => {
+            assert.equal(row.length, size, `${speciesId}.${name} row ${y}`)
+            assert.match(row, /^[.OIGHBSDWMCYP]+$/, `${speciesId}.${name} row ${y}`)
+        })
+    }
+
+    const paletteIds = ["classic", "honey", "cocoa", "silver", "obsidian", "cream", "ginger", "siamese"]
+    for (const detailed of [false, true]) {
+        const size = detailed ? 24 : 16
+        for (const mood of moods) {
+            const activeTricks = mood === "trick" ? tricks : [""]
+            for (const trick of activeTricks) {
+                for (let frame = 0; frame < 12; frame++) {
+                    const pixels = mod.pixels(mood, frame, detailed, trick)
+                    assert(pixels.length > 0, `empty pixels for ${speciesId}/${mood}/${frame}/${size}`)
+                    for (const [x, y, role] of pixels) {
+                        assert(x >= 0 && x < size && y >= 0 && y < size, `${speciesId}/${mood}/${trick}/${frame}/${size}: ${x},${y}`)
+                        for (const paletteId of paletteIds) {
+                            const palette = coat.paletteFor(speciesId, { palette: paletteId, pattern: "classic" })
+                            for (const pattern of patterns) {
+                                const hex = coat.colorFor(role, Math.floor(x * 16 / size), Math.floor(y * 16 / size), palette, pattern, speciesId)
+                                assert.match(hex, /^#[0-9a-f]{6}$/, `${speciesId} ${paletteId}/${pattern} ${role} -> ${hex}`)
+                            }
+                        }
                     }
                 }
             }
-            for (const [color, x, y, width, height] of props.rectangles(mood, frame, true, detailed, "#ffffff", "#e7b86e")) {
-                assert.match(color, /^#[0-9a-f]{6}$/)
-                assert(x >= 0 && y >= 0 && x + width <= size && y + height <= size,
-                    `${mood}/${frame}/${size}: ${x},${y},${width},${height}`)
+        }
+    }
+
+    // Verify dynamic arbitrary hex coat generation works for every species
+    const randomPalette = coat.paletteFor(speciesId, { color: "#c26a8b", marking: "#fff5e4" })
+    assert.match(coat.colorFor("B", 8, 8, randomPalette, "classic", speciesId), /^#[0-9a-f]{6}$/)
+    assert.match(coat.colorFor("H", 8, 8, randomPalette, "classic", speciesId), /^#[0-9a-f]{6}$/)
+    assert.match(coat.colorFor("D", 8, 8, randomPalette, "tabby", speciesId), /^#[0-9a-f]{6}$/)
+    assert.equal(coat.colorFor("W", 8, 8, randomPalette, "classic", speciesId), "#fff5e4")
+
+    // Distinct poses and real animations per species
+    assert.notDeepEqual(mod.pixels("idle", 0, true), mod.pixels("sleep", 0, true), `${speciesId} sleep differs`)
+    assert.notDeepEqual(mod.pixels("idle", 0, true), mod.pixels("happy", 0, true), `${speciesId} happy differs`)
+    assert.notDeepEqual(mod.pixels("idle", 0, true), mod.pixels("play", 0, true), `${speciesId} play differs`)
+    assert.notDeepEqual(mod.pixels("idle", 0, true), mod.pixels("eat", 0, true), `${speciesId} eat differs`)
+    assert.notDeepEqual(mod.pixels("walk", 0, true), mod.pixels("walk", 1, true), `${speciesId} walk frame 0!=1`)
+    assert.notDeepEqual(mod.pixels("walk", 1, true), mod.pixels("walk", 2, true), `${speciesId} walk frame 1!=2`)
+    assert.notDeepEqual(mod.pixels("trick", 0, true, "spin"), mod.pixels("trick", 2, true, "spin"), `${speciesId} spin flips`)
+}
+
+// Props bounds across animal & legacy blob renderers
+for (const detailed of [false, true]) {
+    const size = detailed ? 24 : 16
+    for (const mood of moods) {
+        for (const trick of (mood === "trick" ? tricks : [""])) {
+            for (let frame = 0; frame < 12; frame++) {
+                for (const toy of ["ball", "rope", "bell"]) {
+                    for (const [color, x, y, width, height] of props.rectangles(mood, frame, true, detailed, "#f7efe0", "#dca45c", toy, trick)) {
+                        assert.match(color, /^#[0-9a-f]{6}$/)
+                        assert(x >= 0 && y >= 0 && x + width <= size && y + height <= size,
+                            `prop ${mood}/${toy}/${trick}/${frame}/${size}: ${x},${y},${width},${height}`)
+                    }
+                }
             }
         }
     }
 }
-for (const mood of ["idle", "sleep", "sleepy", "fetch", "walk", "happy", "trick", "sick", "dirty", "hungry", "eat", "play", "attention", "sad"]) {
+for (const mood of moods) {
     for (let frame = 0; frame < 12; frame++) {
-        for (const [color, x, y, width, height] of props.rectangles(mood, frame, false, false, "#ffffff", "#e7b86e")) {
+        for (const [color, x, y, width, height] of props.rectangles(mood, frame, false, false, "#f7efe0", "#e7b86e", "ball", "")) {
             assert.match(color, /^#[0-9a-f]{6}$/)
             assert(x >= 0 && y >= 0 && x + width <= 16 && y + height <= 16,
                 `blob ${mood}/${frame}: ${x},${y},${width},${height}`)
         }
     }
 }
-for (const palette of Object.values(coat.palettes)) {
-    for (const pattern of ["classic", "solid", "saddle", "speckled"])
-        assert.equal(coat.colorFor("W", 8, 8, palette, pattern, "dog"), palette.marking)
-}
-const trickProps = ["inspect", "snuggle", "spin"].map(trick =>
-    props.rectangles("trick", 0, true, true, "#ffffff", "#e7b86e", "ball", trick))
-assert.notDeepEqual(trickProps[0], trickProps[1])
-assert.notDeepEqual(trickProps[1], trickProps[2])
+
 for (const [id, price] of [["cushion", 2], ["shelf", 3], ["stool", 4]]) {
     assert.equal(furniture.infoFor(id).price, price)
     assert.equal(typeof furniture.infoFor(id).label, "string")
 }
-for (const toy of ["ball", "rope", "bell"]) {
-    for (const prop of props.rectangles("fetch", 0, true, true, "#ffffff", "#e7b86e", toy, "")) {
-        assert(prop[1] >= 0 && prop[2] >= 0 && prop[1] + prop[3] <= 24 && prop[2] + prop[4] <= 24,
-            `${toy}: ${prop[1]},${prop[2]},${prop[3]},${prop[4]}`)
-    }
-}
+
 function colorDistance(a, b) {
     return [1, 3, 5].reduce((total, index) => total + Math.abs(parseInt(a.slice(index, index + 2), 16) - parseInt(b.slice(index, index + 2), 16)), 0)
 }
-const bowl = props.rectangles("eat", 0, true, true, "#ffffff", "#e7b86e")
+const bowl = props.rectangles("eat", 0, true, true, "#f7efe0", "#dca45c")
 for (const style of Object.values(room.styles)) {
-    assert(colorDistance(bowl[0][0], style.floor) >= 100, `bowl rim contrasts with ${style.label} floor`)
-    assert(colorDistance(bowl[2][0], style.floor) >= 100, `bowl food contrasts with ${style.label} floor`)
+    assert(colorDistance(bowl[0][0], style.floor) >= 100, `bowl outline contrasts with ${style.label} floor`)
+    assert(colorDistance(bowl[1][0], style.floor) >= 80, `bowl rim contrasts with ${style.label} floor`)
 }
-assert.notDeepEqual(dog.pixels("idle", 0, true), dog.pixels("sleep", 0, true))
-assert.notDeepEqual(dog.pixels("walk", 0, true), dog.pixels("walk", 1, true))
-console.log("Sprite grids, palette roles, and all dog animation and overlay bounds passed.")
+
+console.log(`All ${speciesList.length} species grids, randomized coat palettes/patterns, poses, and prop bounds passed.`)

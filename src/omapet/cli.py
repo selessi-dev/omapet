@@ -11,7 +11,7 @@ from .store import Store
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Hearth — a little creature living in your computer")
+    parser = argparse.ArgumentParser(description="Omapet — a persistent pixel companion living in your Omarchy desktop")
     parser.add_argument("--db", help="Alternate SQLite save (useful for isolated development)")
     parser.add_argument("--json", action="store_true", help="Machine-readable snapshot")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -67,7 +67,7 @@ def main():
             send(notice)
             time.sleep(5)
     except (OSError, ValueError, TypeError, sqlite3.DatabaseError) as exc:
-        print(f"Hearth could not load/save your pet: {exc}. The save has not been reset.", file=sys.stderr)
+        print(f"Omapet could not load/save your pet: {exc}. The save has not been reset.", file=sys.stderr)
         return 1
     except (KeyboardInterrupt, BrokenPipeError):
         return 0

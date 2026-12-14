@@ -2,7 +2,7 @@
 # Install only user-owned files; Omarchy owns layout changes through its CLI.
 set -euo pipefail
 
-plugin_id="local.hearth-pet"
+plugin_id="dante.omapet"
 script_dir="${BASH_SOURCE[0]%/*}"
 [[ "$script_dir" == "${BASH_SOURCE[0]}" ]] && script_dir="."
 root_dir="$(cd -- "$script_dir" && pwd -P)"
@@ -16,14 +16,14 @@ usage() {
 
 require_omarchy() {
     command -v omarchy >/dev/null || {
-        printf '%s\n' "Hearth requires the Omarchy command-line tools." >&2
+        printf '%s\n' "Omapet requires the Omarchy command-line tools." >&2
         return 127
     }
 }
 
 backup_layout() {
     if [[ -f "$shell_config" ]]; then
-        cp -- "$shell_config" "$shell_config.hearth-pet.bak.$(date +%Y%m%d%H%M%S)"
+        cp -- "$shell_config" "$shell_config.omapet.bak.$(date +%Y%m%d%H%M%S)"
     fi
 }
 
@@ -49,7 +49,7 @@ install_plugin() {
 
     require_omarchy
     [[ -x /usr/bin/python ]] || {
-        printf '%s\n' "Hearth requires /usr/bin/python." >&2
+        printf '%s\n' "Omapet requires /usr/bin/python." >&2
         return 127
     }
 
@@ -61,37 +61,39 @@ install_plugin() {
         backup_layout
         omarchy plugin remove "$plugin_id" --yes
         replaced=true
+    else
+        backup_layout
     fi
 
     install -d -- "$plugin_dir"
     cp -- "$root_dir/manifest.json" "$root_dir/Service.qml" "$root_dir/BarWidget.qml" \
-        "$root_dir/PetPanel.qml" "$root_dir/PetSprite.qml" "$root_dir/EggSprite.qml" "$root_dir/RoamingPet.qml" "$root_dir/pet" "$root_dir/desktop-context" "$plugin_dir/"
-    install -d -- "$plugin_dir/assets" "$plugin_dir/hearthpet" "$plugin_dir/integrations"
-    cp -- "$root_dir/assets/Blob.js" "$root_dir/assets/Dog.js" "$root_dir/assets/Coat.js" \
-        "$root_dir/assets/Props.js" "$root_dir/assets/Room.js" "$root_dir/assets/Toys.js" "$root_dir/assets/Furniture.js" "$plugin_dir/assets/"
-    cp -- "$root_dir/hearthpet/__init__.py" "$root_dir/hearthpet/cli.py" \
-        "$root_dir/hearthpet/engine.py" "$root_dir/hearthpet/model.py" \
-        "$root_dir/hearthpet/appearance.py" \
-        "$root_dir/hearthpet/notifications.py" "$root_dir/hearthpet/presentation.py" \
-         "$root_dir/hearthpet/species.json" "$root_dir/hearthpet/store.py" "$plugin_dir/hearthpet/"
+        "$root_dir/PetPanel.qml" "$root_dir/PetSprite.qml" "$root_dir/EggSprite.qml" \
+        "$root_dir/RoamingPet.qml" "$root_dir/omapet" "$root_dir/desktop-context" "$plugin_dir/"
+    install -d -- "$plugin_dir/assets" "$plugin_dir/i18n" "$plugin_dir/src/omapet" "$plugin_dir/integrations"
+    cp -- "$root_dir/assets/Blob.js" "$root_dir/assets/Dog.js" "$root_dir/assets/Labrador.js" \
+        "$root_dir/assets/Golden.js" "$root_dir/assets/Poodle.js" "$root_dir/assets/Pug.js" \
+        "$root_dir/assets/Cat.js" "$root_dir/assets/Coat.js" \
+        "$root_dir/assets/Props.js" "$root_dir/assets/Room.js" "$root_dir/assets/Toys.js" \
+        "$root_dir/assets/Furniture.js" "$plugin_dir/assets/"
+    cp -- "$root_dir/i18n/en.json" "$plugin_dir/i18n/"
+    cp -- "$root_dir/src/omapet/__init__.py" "$root_dir/src/omapet/cli.py" \
+        "$root_dir/src/omapet/engine.py" "$root_dir/src/omapet/model.py" \
+        "$root_dir/src/omapet/appearance.py" "$root_dir/src/omapet/notifications.py" \
+        "$root_dir/src/omapet/presentation.py" "$root_dir/src/omapet/species.json" \
+        "$root_dir/src/omapet/store.py" "$plugin_dir/src/omapet/"
     cp -- "$root_dir/integrations/__init__.py" "$root_dir/integrations/desktop_context.py" "$plugin_dir/integrations/"
-    chmod 755 "$plugin_dir/pet" "$plugin_dir/desktop-context"
+    chmod 755 "$plugin_dir/omapet" "$plugin_dir/desktop-context"
 
     if [[ -n "$database" ]]; then
         sed -i "s|property string database: \"\"|property string database: \"$database\"|" "$plugin_dir/Service.qml"
     fi
 
     omarchy plugin validate "$plugin_dir"
-    # The shell's file watcher is asynchronous; ask it to discover a newly copied plugin
-    # before the Omarchy CLI tries to enable it.
     if command -v omarchy-shell >/dev/null; then
         omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
     fi
-    backup_layout
     omarchy plugin enable "$plugin_id" --section right
     if "$replaced"; then
-        # Omarchy keeps an existing service instance through a plugin rescan.
-        # Restarting after replacement makes changed service properties (such as --db) take effect.
         omarchy restart shell
     fi
     printf '%s\n' "Installed $plugin_id. Removing it never deletes your pet save."

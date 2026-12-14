@@ -1,60 +1,75 @@
 import QtQuick
 import qs.Ui as Ui
 import qs.Commons
+import qs.Commons as Commons
 
 Ui.BarWidget {
     id: root
-    moduleName: "local.hearth-pet"
+    moduleName: "dante.omapet"
     readonly property var petService: bar?.shell?.serviceFor(moduleName) ?? null
     readonly property var pet: petService ? petService.pet : null
     readonly property var desktopContext: petService ? petService.desktopContext : null
     readonly property var mediaService: bar?.shell?.firstPartyServiceFor("omarchy.media") ?? null
-    readonly property bool musicPlaying: mediaService?.activePlayer?.isPlaying ?? false
+    readonly property bool musicPlaying: Boolean(mediaService?.activePlayer?.isPlaying)
     property bool opened: false
-    implicitWidth: 46
+    implicitWidth: Style.space(46)
     implicitHeight: barSize
+
+    Commons.Translations {
+        id: strings
+        directory: Qt.resolvedUrl("i18n")
+    }
+
     function open() {
         opened = true
         if (petService) petService.requestCheckIn()
     }
     function close() { opened = false }
-    function toggle() { opened = !opened }
+    function toggle() {
+        if (opened) close()
+        else open()
+    }
 
     Ui.WidgetButton {
         id: button
         anchors.fill: parent
         bar: root.bar
-        fixedWidth: 46
+        fixedWidth: root.implicitWidth
         hasVisualContent: true
-        tooltipText: root.pet ? root.pet.name + " · " + root.pet.line : "Hearth Pet is waking up"
-        onPressed: b => {
-            if (b === Qt.RightButton && root.petService) root.petService.care(["pet"])
+        tooltipText: root.pet ? (root.pet.name + " · " + root.pet.line) : strings.t("bar.waking")
+        onPressed: function(mouseButton) {
+            if (mouseButton === Qt.RightButton && root.petService) root.petService.care(["pet"])
             else root.toggle()
         }
         PetSprite {
             anchors.centerIn: parent
-            width: Math.min(36, Math.max(16, root.barSize - 2)); height: width
+            width: Math.min(36, Math.max(16, root.barSize - 2))
+            height: width
             visible: root.pet?.kind !== "egg"
-            species: root.pet ? root.pet.species : "dog"
+            petName: root.pet?.name ?? "Biscuit"
+            species: root.pet?.species ?? "dog"
             appearance: root.pet?.appearance ?? null
             toy: root.pet?.inventory?.selected ?? "ball"
             trick: root.pet?.trick ?? ""
-            mood: root.pet ? root.pet.mood : "sleep"
+            mood: root.pet?.mood ?? "sleep"
+            reducedMotion: Style.reduceMotion
         }
         EggSprite {
             anchors.centerIn: parent
             visible: root.pet?.kind === "egg"
-            width: Math.min(30, Math.max(16, root.barSize - 4)); height: width
-            hatched: root.pet?.hatched ?? false
+            width: Math.min(30, Math.max(16, root.barSize - 4))
+            height: width
+            hatched: Boolean(root.pet?.hatched)
         }
     }
+
     Ui.PopupCard {
         id: popup
         anchorItem: button
         bar: root.bar
         owner: root
         open: root.opened
-        contentWidth: fittedContentWidth(350)
+        contentWidth: fittedContentWidth(Style.space(356))
         contentHeight: fittedContentHeight(panel.implicitHeight)
         PetPanel {
             id: panel
@@ -63,6 +78,7 @@ Ui.BarWidget {
             onCloseRequested: root.close()
         }
     }
+
     RoamingPet {
         pet: root.pet
         service: root.petService

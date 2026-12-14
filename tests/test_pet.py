@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -13,11 +14,13 @@ import warnings
 from unittest import mock
 from uuid import UUID
 
-from hearthpet.engine import PERSONALITY, advance, act, HOUR
-from hearthpet.model import FURNITURE, KEEPSAKES, PERSONALITIES, SIGNATURE_TRICKS, TOYS, Pet, default_inventory, default_room, personality_for_id, room_for_id
-from hearthpet.notifications import send
-from hearthpet.presentation import snapshot, waybar
-from hearthpet.store import Store
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from omapet.engine import PERSONALITY, advance, act, HOUR
+from omapet.model import FURNITURE, KEEPSAKES, PERSONALITIES, SIGNATURE_TRICKS, TOYS, Pet, default_inventory, default_room, personality_for_id, room_for_id
+from omapet.notifications import send
+from omapet.presentation import snapshot, waybar
+from omapet.store import Store
 
 NOW = datetime(2026, 9, 25, 12, tzinfo=timezone.utc).timestamp()
 
@@ -149,15 +152,15 @@ class SimulationTests(unittest.TestCase):
         for kwargs in ({"species": "dragon"}, {"name": ""}, {"name": "x\ny"}):
             with self.assertRaises(ValueError):
                 Pet.create(NOW, **kwargs)
-        self.assertEqual(Pet.create(NOW).species, "dog")
-        self.assertEqual(Pet.create(NOW, species="blob").species, "blob")
+        for species in ("dog", "labrador", "golden", "poodle", "pug", "cat", "blob"):
+            self.assertEqual(Pet.create(NOW, species=species).species, species)
 
     def test_personality_is_deterministic_and_validated(self):
         ids = ("00000000-0000-0000-0000-000000000000",
                "00000000-0000-0000-0000-000000000001",
                "00000000-0000-0000-0000-000000000002")
         self.assertEqual([personality_for_id(pet_id) for pet_id in ids], list(PERSONALITIES))
-        with mock.patch("hearthpet.model.uuid.uuid4", return_value=UUID(ids[1])):
+        with mock.patch("omapet.model.uuid.uuid4", return_value=UUID(ids[1])):
             self.assertEqual(Pet.create(NOW).personality, "cozy")
         pet = Pet.create(NOW)
         self.assertEqual((pet.training, pet.trick), (0, ""))
@@ -210,7 +213,7 @@ class SimulationTests(unittest.TestCase):
         pet_id = "00000000-0000-0000-0000-000000000001"
         self.assertEqual(room_for_id(pet_id), room_for_id(pet_id))
         self.assertIn(room_for_id(pet_id)["keepsake"], KEEPSAKES)
-        with mock.patch("hearthpet.model.uuid.uuid4", return_value=UUID(pet_id)):
+        with mock.patch("omapet.model.uuid.uuid4", return_value=UUID(pet_id)):
             pet = Pet.create(NOW)
         needs = tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection"))
         self.assertEqual(pet.room, room_for_id(pet_id))
@@ -413,6 +416,46 @@ class SimulationTests(unittest.TestCase):
         self.assertEqual(data["room"], pet.room)
         self.assertEqual(data["inventory"], {key: pet.inventory[key] for key in ("buttons", "items", "selected")})
 
+    def test_status_copy_follows_open_needs_without_changing_state(self):
+        pet = Pet.create(NOW)
+        pet.calls["hunger"] = {"opened_at": NOW, "deadline": NOW + HOUR, "missed": False}
+        hunger = snapshot(pet, [], NOW + 60)
+        self.assertEqual(hunger["mood"], "hungry")
+        self.assertIn("bowl", hunger["line"])
+        self.assertIn("hunger", hunger["calls"])
+        self.assertEqual(hunger["missed_calls"], [])
+
+        # Unmissed attention call with plenty of time left uses calm wording.
+        pet.calls = {"attention": {"opened_at": NOW, "deadline": NOW + 1800, "missed": False}}
+        calm = snapshot(pet, [], NOW + 60)
+        self.assertEqual(calm["mood"], "attention")
+        self.assertIn("little company", calm["line"])
+        self.assertEqual(calm["missed_calls"], [])
+
+        # Unmissed attention call with < 6 minutes remaining shows positive minutes left.
+        urgent = snapshot(pet, [], NOW + 1800 - 180)
+        self.assertEqual(urgent["mood"], "attention")
+        self.assertIn("3 minutes", urgent["line"])
+
+        pet.calls = {"attention": {"opened_at": NOW, "deadline": NOW + HOUR, "missed": True}}
+        attention = snapshot(pet, [], NOW + 60)
+        self.assertEqual(attention["mood"], "attention")
+        self.assertIn("toy basket", attention["line"])
+        self.assertIn("attention", attention["calls"])
+        self.assertEqual(attention["missed_calls"], ["attention"])
+
+        pet.sleeping = True
+        pet.energy = 30
+        sleeping = snapshot(pet, [], NOW + 60)
+        self.assertEqual(sleeping["mood"], "sleep")
+        self.assertIn("strength", sleeping["line"])
+
+    def test_markup_shaped_pet_name_is_escaped_for_waybar(self):
+        p = Pet.create(NOW, '<img src="https://example.invalid/x">')
+        record = waybar(snapshot(p, [], NOW))
+        self.assertNotIn("<img", record["tooltip"])
+        self.assertIn("&lt;img", record["tooltip"])
+
 
 class StorageTests(unittest.TestCase):
     def setUp(self):
@@ -447,14 +490,14 @@ class StorageTests(unittest.TestCase):
         self.assertTrue(any(event["kind"] == "ACTION" and event["need"] == "fetch" for event in history))
 
     def test_cli_fetch_exposes_personality(self):
-        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "fetch"],
+        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "fetch"],
                                 text=True, capture_output=True, check=True)
         data = json.loads(result.stdout)
         self.assertIn(data["personality"], PERSONALITIES)
         self.assertEqual(data["history"][0]["need"], "fetch")
 
     def test_walk_persists_through_cli(self):
-        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "walk"],
+        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "walk"],
                                 text=True, capture_output=True, check=True)
         data = json.loads(result.stdout)
         self.assertEqual(data["mood"], "idle")
@@ -462,7 +505,7 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(data["history"][0]["kind"], "BIRTH")
 
     def test_room_persists_through_cli(self):
-        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "room"],
+        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "room"],
                                 text=True, capture_output=True, check=True)
         data = json.loads(result.stdout)
         self.assertEqual(data["room"]["style"], "cozy")
@@ -475,7 +518,7 @@ class StorageTests(unittest.TestCase):
         pet.inventory["buttons"] = 2
         with self.store.connect() as db:
             db.execute("UPDATE pets SET state=?", (json.dumps(pet.to_dict()),))
-        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "buy", "rope"],
+        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "buy", "rope"],
                                 text=True, capture_output=True, check=True)
         data = json.loads(result.stdout)
         self.assertEqual(data["inventory"], {"buttons": 0, "items": ["ball", "rope"], "selected": "rope"})
@@ -488,12 +531,12 @@ class StorageTests(unittest.TestCase):
         pet.inventory["buttons"] = 2
         with self.store.connect() as db:
             db.execute("UPDATE pets SET state=?", (json.dumps(pet.to_dict()),))
-        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "buy", "cushion"],
+        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "buy", "cushion"],
                                 text=True, capture_output=True, check=True)
         data = json.loads(result.stdout)
         self.assertEqual(data["room"]["furniture"], ["cushion"])
         self.assertEqual(data["room"]["placed"], ["cushion"])
-        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "place", "cushion"],
+        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "place", "cushion"],
                                 text=True, capture_output=True, check=True)
         self.assertEqual(json.loads(result.stdout)["room"]["placed"], [])
 
@@ -503,7 +546,7 @@ class StorageTests(unittest.TestCase):
             pet, history, _, _, _ = self.store.transact(NOW + session * 15 * 60, action="train")
         self.assertEqual(pet.trick, SIGNATURE_TRICKS[pet.personality])
         self.assertTrue(any(event["kind"] == "TRICK_LEARNED" for event in history))
-        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "--json", "status"],
+        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "status"],
                                 text=True, capture_output=True, check=True)
         data = json.loads(result.stdout)
         self.assertEqual((data["training"], data["trick"]), (3, pet.trick))
@@ -676,7 +719,7 @@ class StorageTests(unittest.TestCase):
     def test_backup_cli_reports_destination(self):
         self.store.transact(NOW)
         backup = Path(self.temp.name) / "pet-backup.sqlite3"
-        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path),
+        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path),
                                  "--json", "backup", str(backup)], text=True, capture_output=True,
                                 check=True)
         self.assertEqual(json.loads(result.stdout)["backup"], str(backup))
@@ -687,24 +730,24 @@ class StorageTests(unittest.TestCase):
         for minute in range(1, 22):
             self.store.transact(NOW + minute * 61, action="pet")
         self.assertGreater(len(self.store.history(pet.id)), 20)
-        result = subprocess.run([Path(__file__).parent.parent / "pet", "--db", str(self.path), "history"],
+        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "history"],
                                 text=True, capture_output=True, check=True)
         self.assertGreater(len(result.stdout.splitlines()), 20)
 
 
 class NotificationTests(unittest.TestCase):
     def test_send_uses_low_urgency_notification(self):
-        with mock.patch("hearthpet.notifications.shutil.which", return_value="/usr/bin/notify-send"), \
-             mock.patch("hearthpet.notifications.subprocess.run") as run:
+        with mock.patch("omapet.notifications.shutil.which", return_value="/usr/bin/notify-send"), \
+             mock.patch("omapet.notifications.subprocess.run") as run:
             send("Biscuit brought you an imaginary ball.")
         run.assert_called_once_with(
-            ["notify-send", "--app-name=Hearth Pet", "--urgency=low", "--expire-time=8000",
-             "--", "A little visitor", "Biscuit brought you an imaginary ball."],
+            ["notify-send", "--app-name=Omapet", "--urgency=low", "--expire-time=8000",
+             "--", "Omapet", "Biscuit brought you an imaginary ball."],
             timeout=3, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def test_send_failure_does_not_escape(self):
-        with mock.patch("hearthpet.notifications.shutil.which", return_value="/usr/bin/notify-send"), \
-             mock.patch("hearthpet.notifications.subprocess.run", side_effect=OSError):
+        with mock.patch("omapet.notifications.shutil.which", return_value="/usr/bin/notify-send"), \
+             mock.patch("omapet.notifications.subprocess.run", side_effect=OSError):
             send("Biscuit brought you an imaginary ball.")
 
 
@@ -715,11 +758,11 @@ class InstallerTests(unittest.TestCase):
             home = Path(temp)
             env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "config"),
                                 "PATH": "/nonexistent"}
-            result = subprocess.run(["/bin/bash", project / "hearth-install", "install"], env=env,
+            result = subprocess.run(["/bin/bash", project / "omapet-install", "install"], env=env,
                                     text=True, capture_output=True)
             self.assertEqual(result.returncode, 127)
             self.assertIn("requires the Omarchy", result.stderr)
-            self.assertFalse((home / "config/omarchy/plugins/local.hearth-pet").exists())
+            self.assertFalse((home / "config/omarchy/plugins/dante.omapet").exists())
 
     def test_install_rejects_unsafe_database_before_creating_files(self):
         project = Path(__file__).parent.parent
@@ -734,11 +777,11 @@ class InstallerTests(unittest.TestCase):
                                 "PATH": f"{bin_dir}:{os.environ['PATH']}"}
             for database in ("bad|save.sqlite", r"bad\save.sqlite"):
                 with self.subTest(database=database):
-                    result = subprocess.run([project / "hearth-install", "install", "--db", database],
+                    result = subprocess.run([project / "omapet-install", "install", "--db", database],
                                             env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode, 2)
                     self.assertIn("unsupported characters", result.stderr)
-                    self.assertFalse((home / "config/omarchy/plugins/local.hearth-pet").exists())
+                    self.assertFalse((home / "config/omarchy/plugins/dante.omapet").exists())
 
     def test_install_and_uninstall_are_self_contained_and_preserve_save(self):
         project = Path(__file__).parent.parent
@@ -751,7 +794,7 @@ class InstallerTests(unittest.TestCase):
             fake_omarchy.write_text("""#!/usr/bin/env bash
 printf '%s\\n' \"$*\" >> \"$HOME/commands\"
 if [[ \"$1 $2\" == \"plugin remove\" ]]; then
-    rm -rf \"${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/local.hearth-pet\"
+    rm -rf \"${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/dante.omapet\"
 fi
 """)
             fake_omarchy.chmod(0o755)
@@ -766,37 +809,43 @@ printf '%s\\n' "$*" >> "$HOME/commands"
             database = home / "pet.sqlite3"
             env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "config"),
                                 "PATH": f"{bin_dir}:{os.environ['PATH']}"}
-            result = subprocess.run([project / "hearth-install", "install", "--db", str(database)],
+            result = subprocess.run([project / "omapet-install", "install", "--db", str(database)],
                                     env=env, text=True, capture_output=True, check=True)
-            self.assertIn("Installed local.hearth-pet", result.stdout)
-            plugin = home / "config/omarchy/plugins/local.hearth-pet"
-            self.assertTrue((plugin / "hearthpet/engine.py").is_file())
+            self.assertIn("Installed dante.omapet", result.stdout)
+            plugin = home / "config/omarchy/plugins/dante.omapet"
+            self.assertTrue((plugin / "src/omapet/engine.py").is_file())
+            self.assertTrue((plugin / "i18n/en.json").is_file())
             self.assertTrue((plugin / "desktop-context").is_file())
             self.assertTrue((plugin / "integrations/desktop_context.py").is_file())
             self.assertTrue((plugin / "RoamingPet.qml").is_file())
             self.assertTrue((plugin / "EggSprite.qml").is_file())
             self.assertTrue((plugin / "assets/Blob.js").is_file())
             self.assertTrue((plugin / "assets/Dog.js").is_file())
+            self.assertTrue((plugin / "assets/Labrador.js").is_file())
+            self.assertTrue((plugin / "assets/Golden.js").is_file())
+            self.assertTrue((plugin / "assets/Poodle.js").is_file())
+            self.assertTrue((plugin / "assets/Pug.js").is_file())
+            self.assertTrue((plugin / "assets/Cat.js").is_file())
             self.assertTrue((plugin / "assets/Coat.js").is_file())
             self.assertTrue((plugin / "assets/Props.js").is_file())
             self.assertTrue((plugin / "assets/Room.js").is_file())
             self.assertTrue((plugin / "assets/Toys.js").is_file())
             self.assertTrue((plugin / "assets/Furniture.js").is_file())
-            self.assertTrue((plugin / "hearthpet/appearance.py").is_file())
-            self.assertFalse((plugin / "hearthpet/__pycache__").exists())
+            self.assertTrue((plugin / "src/omapet/appearance.py").is_file())
+            self.assertFalse((plugin / "src/omapet/__pycache__").exists())
             self.assertNotIn(str(project), (plugin / "Service.qml").read_text())
-            subprocess.run([plugin / "pet", "--db", str(database), "status"], env=env,
+            subprocess.run([plugin / "omapet", "--db", str(database), "status"], env=env,
                            stdout=subprocess.DEVNULL, check=True)
             self.assertTrue(database.is_file())
-            self.assertTrue(list(shell_config.parent.glob("shell.json.hearth-pet.bak.*")))
-            unsafe = subprocess.run([project / "hearth-install", "install", "--replace", "--db", "bad|save.sqlite"],
+            self.assertTrue(list(shell_config.parent.glob("shell.json.omapet.bak.*")))
+            unsafe = subprocess.run([project / "omapet-install", "install", "--replace", "--db", "bad|save.sqlite"],
                                     env=env, text=True, capture_output=True)
             self.assertEqual(unsafe.returncode, 2)
             self.assertTrue(plugin.is_dir())
             self.assertNotIn("plugin remove", commands.read_text())
-            subprocess.run([project / "hearth-install", "install", "--replace", "--db", str(database)],
+            subprocess.run([project / "omapet-install", "install", "--replace", "--db", str(database)],
                            env=env, stdout=subprocess.DEVNULL, check=True)
-            subprocess.run([project / "hearth-install", "uninstall"], env=env,
+            subprocess.run([project / "omapet-install", "uninstall"], env=env,
                            stdout=subprocess.DEVNULL, check=True)
             self.assertFalse(plugin.exists())
             self.assertTrue(database.is_file())

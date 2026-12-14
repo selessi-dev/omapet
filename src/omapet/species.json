@@ -1,18 +1,42 @@
 {
   "dog": {
-    "label": "Pocket dog",
+    "label": "Beagle",
     "adoptable": true,
     "rates": {"hunger": 4.0, "happiness": -2.0, "energy": -3.0, "cleanliness": -2.5, "affection": -0.12},
     "stages": [[0, "baby"], [2, "child"], [7, "adolescent"], [14, "adult"]]
   },
-  "blob": {
-    "label": "Pocket blob",
-    "adoptable": false,
-    "rates": {"hunger": 4.0, "happiness": -2.0, "energy": -3.0, "cleanliness": -2.5, "affection": -0.12},
+  "labrador": {
+    "label": "Labrador Retriever",
+    "adoptable": true,
+    "rates": {"hunger": 4.2, "happiness": -2.0, "energy": -3.0, "cleanliness": -2.5, "affection": -0.12},
+    "stages": [[0, "baby"], [2, "child"], [7, "adolescent"], [14, "adult"]]
+  },
+  "golden": {
+    "label": "Golden Retriever",
+    "adoptable": true,
+    "rates": {"hunger": 4.0, "happiness": -2.0, "energy": -2.9, "cleanliness": -2.6, "affection": -0.12},
+    "stages": [[0, "baby"], [2, "child"], [7, "adolescent"], [14, "adult"]]
+  },
+  "poodle": {
+    "label": "Poodle",
+    "adoptable": true,
+    "rates": {"hunger": 3.8, "happiness": -2.0, "energy": -3.0, "cleanliness": -2.8, "affection": -0.12},
+    "stages": [[0, "baby"], [2, "child"], [7, "adolescent"], [14, "adult"]]
+  },
+  "pug": {
+    "label": "Pug",
+    "adoptable": true,
+    "rates": {"hunger": 4.3, "happiness": -1.9, "energy": -3.2, "cleanliness": -2.4, "affection": -0.12},
     "stages": [[0, "baby"], [2, "child"], [7, "adolescent"], [14, "adult"]]
   },
   "cat": {
-    "label": "Pocket cat",
+    "label": "Cat",
+    "adoptable": true,
+    "rates": {"hunger": 3.7, "happiness": -1.8, "energy": -2.8, "cleanliness": -2.0, "affection": -0.12},
+    "stages": [[0, "baby"], [2, "child"], [7, "adolescent"], [14, "adult"]]
+  },
+  "blob": {
+    "label": "Pocket blob",
     "adoptable": false,
     "rates": {"hunger": 4.0, "happiness": -2.0, "energy": -3.0, "cleanliness": -2.5, "affection": -0.12},
     "stages": [[0, "baby"], [2, "child"], [7, "adolescent"], [14, "adult"]]

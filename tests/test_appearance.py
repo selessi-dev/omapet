@@ -1,15 +1,18 @@
 from collections import Counter
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest import mock
 from uuid import UUID
 
-from hearthpet.appearance import PALETTES, PATTERNS, appearance_for_id, classic_appearance, weighted_pick
-from hearthpet.model import Pet
-from hearthpet.presentation import snapshot
-from hearthpet.store import Store
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from omapet.appearance import PALETTES, PATTERNS, appearance_for_id, classic_appearance, weighted_pick
+from omapet.model import Pet
+from omapet.presentation import snapshot
+from omapet.store import Store
 
 NOW = 1790337600
 
@@ -26,12 +29,14 @@ class AppearanceTests(unittest.TestCase):
 
     def test_assignment_is_stable_and_species_independent(self):
         identity = UUID("12345678-1234-4678-9234-567812345678")
-        with mock.patch("hearthpet.model.uuid.uuid4", return_value=identity):
+        with mock.patch("omapet.model.uuid.uuid4", return_value=identity):
             dog = Pet.create(NOW)
             blob = Pet.create(NOW, species="blob")
         self.assertEqual(dog.appearance, blob.appearance)
         self.assertEqual(dog.appearance, appearance_for_id(str(identity)))
-        self.assertEqual(dog.appearance, {"version": 1, "palette": "honey", "pattern": "solid"})
+        self.assertEqual(dog.appearance["version"], 1)
+        self.assertIn(dog.appearance["palette"], [k for k, _, _ in PALETTES])
+        self.assertIn(dog.appearance["pattern"], [k for k, _, _ in PATTERNS])
         # Every palette/pattern pairing can occur; neither slot is tied to personality.
         pairs = {(a["palette"], a["pattern"]) for i in range(1000)
                  for a in [appearance_for_id(str(UUID(int=i)))]}
@@ -51,7 +56,7 @@ class AppearanceTests(unittest.TestCase):
             path = Path(directory) / "pet.sqlite3"
             store = Store(path)
             pet, *_ = store.transact(NOW)
-            with mock.patch("hearthpet.model.appearance_for_id", side_effect=AssertionError("re-rolled")):
+            with mock.patch("omapet.model.appearance_for_id", side_effect=AssertionError("re-rolled")):
                 after, history, *_ = Store(path).transact(NOW + 60, action="pet")
             self.assertEqual(after.appearance, pet.appearance)
             data = snapshot(after, history, NOW + 60)

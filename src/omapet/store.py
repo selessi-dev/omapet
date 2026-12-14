@@ -15,7 +15,7 @@ RANDOM_EGG_COST = 6
 
 
 def default_path():
-    return Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "hearth-pet/pet.sqlite3"
+    return Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "omapet/pet.sqlite3"
 
 
 class Store:

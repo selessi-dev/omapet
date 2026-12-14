@@ -1,4 +1,4 @@
-# Hearth Pet CLI
+# Omapet CLI
 
 All commands use the same transactional SQLite boundary as the popup and native
 IPC. A command either completes with its events and state saved together, or it
@@ -7,18 +7,18 @@ fails without replacing the save.
 ## Invocation
 
 ```sh
-./pet [--db PATH] [--json] COMMAND [ARGUMENT]
+./omapet [--db PATH] [--json] COMMAND [ARGUMENT]
 ```
 
-Run `./pet --help` or `./pet COMMAND --help` for argparse's local usage text.
+Run `./omapet --help` or `./omapet COMMAND --help` for argparse's local usage text.
 
 - `--db PATH` uses an alternate save. Use a new `/tmp` database for development
-  or desktop checks, never the active observation save.
+  or desktop checks, never your real save.
 - `--json` emits the current protocol-v1 snapshot after a command. It includes
-  identity, needs, calls, recent history, personality/trick, room, inventory,
-  and settings.
-- The default save is `$XDG_STATE_HOME/hearth-pet/pet.sqlite3`, falling back to
-  `~/.local/state/hearth-pet/pet.sqlite3`.
+  identity, needs, calls, missed_calls, recent history, personality/trick, room,
+  inventory, and settings.
+- The default save is `$XDG_STATE_HOME/omapet/pet.sqlite3`, falling back to
+  `~/.local/state/omapet/pet.sqlite3`.
 
 The first stateful command adopts a default dog named Biscuit. `status` also
 advances elapsed simulation, so use a read-only SQLite query rather than it when
@@ -97,11 +97,11 @@ freeform positioning.
 The native plugin exposes matching action routes through `omarchy-shell`:
 
 ```sh
-omarchy-shell hearth-pet care pet
-omarchy-shell hearth-pet buy rope
-omarchy-shell hearth-pet select rope
-omarchy-shell hearth-pet place cushion
-omarchy-shell hearth-pet notifications false
+omarchy-shell omapet care pet
+omarchy-shell omapet buy rope
+omarchy-shell omapet select rope
+omarchy-shell omapet place cushion
+omarchy-shell omapet notifications false
 ```
 
 Native IPC starts the corresponding action and returns `started` when the QML

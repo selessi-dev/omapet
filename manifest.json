@@ -1,14 +1,20 @@
 {
   "schemaVersion": 1,
-  "id": "local.hearth-pet",
-  "name": "Hearth Pet",
-  "version": "0.1.0",
-  "author": "Hearth contributors",
-  "description": "A persistent little creature, at home in your bar",
+  "id": "dante.omapet",
+  "name": "Omapet",
+  "version": "0.4.0",
+  "author": "dante",
+  "description": "A persistent pixel companion living in your Omarchy desktop",
   "kinds": ["service", "bar-widget"],
-  "entryPoints": {"service": "Service.qml", "barWidget": "BarWidget.qml"},
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
   "barWidget": {
-    "displayName": "Hearth Pet", "category": "Fun", "allowMultiple": false,
+    "displayName": "Omapet",
+    "description": "A persistent pixel companion living in your Omarchy desktop",
+    "category": "Fun",
+    "allowMultiple": false,
     "defaultSection": "right"
   }
 }

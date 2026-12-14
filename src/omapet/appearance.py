@@ -29,7 +29,7 @@ def appearance_for_id(pet_id):
     identity = UUID(pet_id).bytes
     result = {"version": 1}
     for slot, pool in (("palette", PALETTES), ("pattern", PATTERNS)):
-        digest = sha256(b"hearth:appearance:v1:" + slot.encode() + identity).digest()
+        digest = sha256(b"omapet:appearance:v1:" + slot.encode() + identity).digest()
         result[slot] = weighted_pick(pool, int.from_bytes(digest, "big") % sum(w for _, w, _ in pool))
     return result
 
