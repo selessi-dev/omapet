@@ -1,5 +1,6 @@
 """Small, stable JSON boundary for QML, CLI and future renderers."""
 import html
+from .appearance import ALL_PATTERNS, BREED_COATS, coat_label
 from .model import SPECIES, TREATS
 
 REACTION_LINES = {
@@ -86,8 +87,43 @@ def roster_view(roster, now):
     return views
 
 
-def snapshot(p, history, now, message=None, roster=None):
+def coat_summary(pet):
+    app = pet.appearance
+    genes = app.get("genes") or {}
+    carrier_coat = ""
+    carrier_pat = ""
+    if "coat" in genes and len(genes["coat"]) == 2 and genes["coat"][1] != app.get("palette"):
+        carrier_coat = coat_label(genes["coat"][1])
+    if "pattern" in genes and len(genes["pattern"]) == 2 and genes["pattern"][1] != app.get("pattern"):
+        carrier_pat = genes["pattern"][1]
+    return {
+        "label": coat_label(app.get("palette", "classic")),
+        "pattern": app.get("pattern", "classic"),
+        "rarity": app.get("rarity", "common"),
+        "shimmer": bool(app.get("shimmer", False)),
+        "carrier_coat": carrier_coat,
+        "carrier_pattern": carrier_pat,
+    }
+
+
+def codex_view(codex):
+    codex = codex or {"species": [], "coats": [], "patterns": [], "rarities": []}
+    adoptable = [k for k, v in SPECIES.items() if v.get("adoptable")]
+    total_coats = sum(len(BREED_COATS.get(sp, ())) for sp in adoptable)
+    return {
+        "species": list(codex.get("species", [])),
+        "coats": list(codex.get("coats", [])),
+        "patterns": list(codex.get("patterns", [])),
+        "rarities": list(codex.get("rarities", [])),
+        "total_species": len(adoptable),
+        "total_coats": total_coats,
+        "total_patterns": len(ALL_PATTERNS) - 1,  # excludes legacy "classic"
+    }
+
+
+def snapshot(p, history, now, message=None, roster=None, codex=None):
     roster = roster_view(roster, now)
+    codex_data = codex_view(codex)
     adoption_species = [{"id": key, "label": value["label"], "price": 10}
                          for key, value in SPECIES.items() if value.get("adoptable")]
     treats_catalog = [{"id": key, "label": value["label"]} for key, value in TREATS.items()]
@@ -98,7 +134,7 @@ def snapshot(p, history, now, message=None, roster=None):
                 "hatch_in": max(0, round(p["hatch_at"] - now)), "line": message or
                 ("A little name will help them come home." if hatched else "Warmly waiting to hatch."),
                 "history": [], "roster": roster, "adoption_species": adoption_species,
-                "treats": treats_catalog, "mood": "egg", "sleeping": False, "walk_until": 0}
+                "treats": treats_catalog, "codex": codex_data, "mood": "egg", "sleeping": False, "walk_until": 0}
     if now < p.reaction_until and not p.sleeping:
         mood = p.reaction
         if p.reaction == "trick" and p.trick:
@@ -114,6 +150,8 @@ def snapshot(p, history, now, message=None, roster=None):
         "age_days": round(max(0, now - p.born_at) / 86400, 2), "stage": p.stage, "personality": p.personality,
         "training": p.training, "trick": p.trick,
         "appearance": dict(p.appearance),
+        "coat": coat_summary(p),
+        "codex": codex_data,
         "room": dict(p.room),
         "inventory": {"buttons": p.inventory["buttons"], "items": list(p.inventory["items"]),
                       "selected": p.inventory["selected"]},

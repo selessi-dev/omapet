@@ -173,10 +173,28 @@ class Store:
 
             roster = ([{"kind": "pet", "pet": pet} for pet in pets] +
                       [{"kind": "egg", "egg": egg} for egg in eggs])
+            codex_row = db.execute("SELECT value FROM app_state WHERE key='codex'").fetchone()
+            codex = json.loads(codex_row["value"]) if codex_row else {"species": [], "coats": [], "patterns": [], "rarities": []}
+            for key in ("species", "coats", "patterns", "rarities"):
+                codex.setdefault(key, [])
+            for pet in pets:
+                if pet.species not in codex["species"]:
+                    codex["species"].append(pet.species)
+                coat_key = f"{pet.species}:{pet.appearance.get('palette', 'classic')}"
+                if coat_key not in codex["coats"]:
+                    codex["coats"].append(coat_key)
+                pat = pet.appearance.get("pattern", "classic")
+                if pat not in codex["patterns"]:
+                    codex["patterns"].append(pat)
+                rarity = pet.appearance.get("rarity", "common")
+                if rarity not in codex["rarities"]:
+                    codex["rarities"].append(rarity)
+            db.execute("INSERT INTO app_state(key,value) VALUES('codex',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                       (json.dumps(codex),))
             history = [] if selected_pet is None else [dict(event) for event in db.execute(
                 "SELECT at,kind,message,need FROM events WHERE pet_id=? ORDER BY at DESC,id DESC LIMIT 20", (selected_pet.id,))]
             subject = selected_pet if selected_pet is not None else selected_egg
-        return subject, history, message, notice, roster
+        return subject, history, message, notice, roster, codex
 
     def backup(self, destination):
         destination = Path(destination)

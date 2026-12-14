@@ -17,6 +17,8 @@ Column {
     property bool showHistory: false
     property bool showInventory: false
     property bool showTreats: false
+    property bool showCodex: false
+    property bool showAdopt: false
     property string actionDeck: "care"
 
     readonly property color contentForeground: Commons.Color.popups.text
@@ -45,10 +47,19 @@ Column {
         if (deck !== "hearth") {
             showHistory = false
             showInventory = false
+            showCodex = false
+            showAdopt = false
         }
         if (deck !== "care") {
             showTreats = false
         }
+    }
+
+    function openHomeDrawer(drawer) {
+        showInventory = drawer === "inventory" ? !showInventory : false
+        showHistory = drawer === "history" ? !showHistory : false
+        showCodex = drawer === "codex" ? !showCodex : false
+        showAdopt = drawer === "adopt" ? !showAdopt : false
     }
 
     function runDeckAction(action) {
@@ -56,12 +67,13 @@ Column {
         if (action === "toss") { service.requestDesktopToss(); return }
         if (action === "drop_treat") { service.requestDesktopTreat(); return }
         if (action === "treats") { showTreats = !showTreats; return }
+        if (action === "history" || action === "inventory" || action === "codex" || action === "adopt") {
+            openHomeDrawer(action)
+            return
+        }
         if (service.busy) return
-        if (action === "history") showHistory = !showHistory
-        else if (action === "inventory") showInventory = !showInventory
-        else if (action === "roam") service.requestRoaming("toggle")
+        if (action === "roam") service.requestRoaming("toggle")
         else if (action === "quiet") service.requestNotifications(!pet?.settings?.notifications)
-        else if (action === "adopt") service.requestAdoption("dog")
         else service.care([action])
     }
 
@@ -529,11 +541,11 @@ Column {
         ] : [
             { id: "room", icon: "󰋜", label: strings.t("action.room").arg(root.roomStyle.label) },
             { id: "inventory", icon: "󰁶", label: strings.t("action.inventory").arg(Commons.I18n.formatNumber(root.pet?.inventory?.buttons || 0)), active: root.showInventory },
+            { id: "codex", icon: "󱉟", label: strings.t("action.codex"), active: root.showCodex },
             { id: "history", icon: "󰋚", label: strings.t("action.history"), active: root.showHistory },
             { id: "quiet", icon: root.pet?.settings?.notifications ? "󰂛" : "󰂚",
               label: root.pet?.settings?.notifications ? strings.t("action.quiet") : strings.t("action.notices") },
-            { id: "adopt", icon: "󰪰", label: strings.t("action.adopt").arg(Commons.I18n.formatNumber(10)),
-              disabled: (root.pet?.inventory?.buttons || 0) < 10 }
+            { id: "adopt", icon: "󰪰", label: strings.t("action.adopt_drawer"), active: root.showAdopt }
         ]
 
         Repeater {
@@ -697,6 +709,148 @@ Column {
                     foreground: root.contentForeground
                     accent: root.contentAccent
                     onClicked: root.service.care([owned ? (toy ? "select" : "place") : "buy", modelData.id])
+                }
+            }
+        }
+    }
+
+    // Coat & Breed Codex drawer
+    Column {
+        visible: !root.isEgg && root.actionDeck === "hearth" && root.showCodex
+        width: parent.width
+        spacing: Style.spacing.sm
+
+        Text {
+            width: parent.width
+            text: strings.t("codex.title")
+            textFormat: Text.PlainText
+            color: root.contentMuted
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
+        }
+
+        Text {
+            readonly property var coat: root.pet?.coat ?? null
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: coat
+                ? (coat.label + " · " + coat.pattern + " · " + coat.rarity + (coat.shimmer ? " ✦" : ""))
+                : ""
+            textFormat: Text.PlainText
+            color: root.contentForeground
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+            font.bold: true
+        }
+
+        Text {
+            readonly property var coat: root.pet?.coat ?? null
+            readonly property string carrierText: {
+                if (!coat) return ""
+                const parts = []
+                if (coat.carrier_coat) parts.push(coat.carrier_coat)
+                if (coat.carrier_pattern) parts.push(coat.carrier_pattern)
+                return parts.join(" · ")
+            }
+            visible: carrierText !== ""
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: strings.t("codex.carries").arg(carrierText)
+            textFormat: Text.PlainText
+            color: root.contentAccent
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
+        }
+
+        Text {
+            readonly property var cx: root.pet?.codex ?? null
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: cx
+                ? strings.t("codex.progress")
+                    .arg(Commons.I18n.formatNumber(cx.species.length))
+                    .arg(Commons.I18n.formatNumber(cx.total_species))
+                    .arg(Commons.I18n.formatNumber(cx.coats.length))
+                    .arg(Commons.I18n.formatNumber(cx.patterns.length))
+                    .arg(Commons.I18n.formatNumber(cx.total_patterns))
+                : ""
+            textFormat: Text.PlainText
+            color: root.contentMuted
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
+        }
+    }
+
+    // Species & Mystery Egg adoption drawer
+    Column {
+        visible: !root.isEgg && root.actionDeck === "hearth" && root.showAdopt && root.roster.length < 3
+        width: parent.width
+        spacing: Style.spacing.md
+
+        Row {
+            width: parent.width
+            Text {
+                width: Math.floor(parent.width * 0.55)
+                text: strings.t("adopt.title")
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: root.contentMuted
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+            }
+            Text {
+                readonly property int btns: root.pet?.inventory?.buttons || 0
+                width: parent.width - Math.floor(parent.width * 0.55)
+                horizontalAlignment: Text.AlignRight
+                text: strings.tn("inventory.buttons", btns).arg(Commons.I18n.formatNumber(btns))
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: root.contentMuted
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+            }
+        }
+
+        Ui.Button {
+            width: parent.width
+            height: root.controlHeight
+            iconText: "󰪰"
+            text: strings.t("adopt.mystery").arg(Commons.I18n.formatNumber(6))
+            bordered: true
+            focusable: true
+            enabled: root.pet !== null && !root.service?.busy && (root.pet?.inventory?.buttons || 0) >= 6
+            opacity: enabled ? 1.0 : 0.45
+            foreground: root.contentForeground
+            accent: root.contentAccent
+            onClicked: root.service.requestAdoption("random")
+        }
+
+        Grid {
+            width: parent.width
+            columns: 3
+            spacing: Style.spacing.md
+            Repeater {
+                model: [
+                    { id: "dog", label: "Beagle" },
+                    { id: "labrador", label: "Labrador" },
+                    { id: "golden", label: "Golden" },
+                    { id: "poodle", label: "Poodle" },
+                    { id: "pug", label: "Pug" },
+                    { id: "cat", label: "Cat" }
+                ]
+                Ui.Button {
+                    required property var modelData
+                    width: Math.floor((root.width - 2 * parent.spacing) / 3)
+                    height: Style.space(30)
+                    text: modelData.label + " · " + Commons.I18n.formatNumber(10)
+                    bordered: true
+                    focusable: true
+                    horizontalPadding: Style.spacing.sm
+                    enabled: root.pet !== null && !root.service?.busy && (root.pet?.inventory?.buttons || 0) >= 10
+                    opacity: enabled ? 1.0 : 0.45
+                    foreground: root.contentForeground
+                    accent: root.contentAccent
+                    onClicked: root.service.requestAdoption(modelData.id)
                 }
             }
         }

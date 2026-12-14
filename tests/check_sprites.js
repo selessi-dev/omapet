@@ -23,7 +23,7 @@ const speciesList = [
 
 const moods = ["idle", "sleep", "sleepy", "fetch", "walk", "happy", "trick", "sick", "dirty", "hungry", "eat", "play", "attention", "sad"]
 const tricks = ["", "inspect", "snuggle", "spin"]
-const patterns = ["classic", "solid", "saddle", "speckled", "tabby", "calico"]
+const patterns = ["classic", "solid", "saddle", "speckled", "tabby", "calico", "tuxedo"]
 
 for (const [speciesId, assetName] of speciesList) {
     const mod = asset(assetName)

@@ -158,24 +158,34 @@ function shiftHex(hex, factor) {
     return rgbToHex(r * factor, g * factor, b * factor)
 }
 
-// Build a full shaded coat palette from any single hex color (for future randomized coat RGBs).
-function fromHex(baseHex, markingHex) {
+// Build a full shaded coat palette from any single hex color (for randomized v2 genetic coats).
+function fromHex(baseHex, markingHex, collarHex, species, paletteId) {
     const base = /^#[0-9a-fA-F]{6}$/.test(String(baseHex || "")) ? baseHex.toLowerCase() : "#c6874b"
     const marking = /^#[0-9a-fA-F]{6}$/.test(String(markingHex || "")) ? markingHex.toLowerCase() : "#f7efe0"
-    return {
+    const collar = /^#[0-9a-fA-F]{6}$/.test(String(collarHex || "")) ? collarHex.toLowerCase() : "#d94f47"
+    const pal = {
         base: base,
-        highlight: shiftHex(base, 1.32),
+        highlight: shiftHex(base, 1.28),
         shade: shiftHex(base, 0.72),
-        saddle: shiftHex(base, 0.45),
+        saddle: shiftHex(base, 0.44),
         marking: marking,
         outline: shiftHex(base, 0.24),
-        collar: "#d94f47"
+        collar: collar
     }
+    // Preserve breed-defining face masks & points even on randomized/blended coats!
+    if (species === "pug") {
+        pal.muzzle = "#2b2428"
+        pal.saddle = "#2b2428"
+    } else if (species === "cat" && paletteId === "siamese") {
+        pal.muzzle = "#4a3830"
+        pal.saddle = "#4a3830"
+    }
+    return pal
 }
 
 function paletteFor(species, appearance) {
     if (appearance && appearance.color && /^#[0-9a-fA-F]{6}$/.test(appearance.color)) {
-        return fromHex(appearance.color, appearance.marking)
+        return fromHex(appearance.color, appearance.marking, appearance.collar, species, appearance.palette)
     }
     const id = appearance ? appearance.palette : "classic"
     if (id === "classic" && species === "blob") return classicBlob
@@ -202,6 +212,8 @@ function colorFor(role, x, y, palette, pattern, species) {
         return palette.saddle
     }
     // Procedural fur patterns on primary coat role `B`
+    if (pattern === "tuxedo" && y >= 11 && x >= 5 && x <= 11)
+        return palette.marking
     if (pattern === "tabby" && ((x + (y % 2)) % 3 === 0))
         return palette.saddle
     if (pattern === "calico") {

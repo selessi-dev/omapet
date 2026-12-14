@@ -9,7 +9,10 @@ from uuid import UUID
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from omapet.appearance import PALETTES, PATTERNS, appearance_for_id, classic_appearance, weighted_pick
+from omapet.appearance import (
+    BREED_COATS, BREED_PATTERNS, PALETTES, PATTERNS,
+    appearance_for_id, classic_appearance, inherit_appearance, validate_appearance, weighted_pick,
+)
 from omapet.model import Pet
 from omapet.presentation import snapshot
 from omapet.store import Store
@@ -26,21 +29,51 @@ class AppearanceTests(unittest.TestCase):
             for invalid in (-1, 100):
                 with self.assertRaises(ValueError):
                     weighted_pick(pool, invalid)
+        for species, pool in BREED_COATS.items():
+            self.assertEqual(sum(entry[4] for entry in pool), 100, f"{species} coats")
+        for species, pool in BREED_PATTERNS.items():
+            self.assertEqual(sum(entry[1] for entry in pool), 100, f"{species} patterns")
 
-    def test_assignment_is_stable_and_species_independent(self):
+    def test_assignment_is_stable_and_breed_authentic(self):
         identity = UUID("12345678-1234-4678-9234-567812345678")
-        with mock.patch("omapet.model.uuid.uuid4", return_value=identity):
-            dog = Pet.create(NOW)
-            blob = Pet.create(NOW, species="blob")
-        self.assertEqual(dog.appearance, blob.appearance)
-        self.assertEqual(dog.appearance, appearance_for_id(str(identity)))
-        self.assertEqual(dog.appearance["version"], 1)
-        self.assertIn(dog.appearance["palette"], [k for k, _, _ in PALETTES])
-        self.assertIn(dog.appearance["pattern"], [k for k, _, _ in PATTERNS])
-        # Every palette/pattern pairing can occur; neither slot is tied to personality.
-        pairs = {(a["palette"], a["pattern"]) for i in range(1000)
-                 for a in [appearance_for_id(str(UUID(int=i)))]}
-        self.assertEqual(len(pairs), len(PALETTES) * len(PATTERNS))
+        for species in ("dog", "labrador", "golden", "poodle", "pug", "cat"):
+            with self.subTest(species=species):
+                with mock.patch("omapet.model.uuid.uuid4", return_value=identity):
+                    pet = Pet.create(NOW, species=species)
+                self.assertEqual(pet.appearance, appearance_for_id(str(identity), species))
+                self.assertEqual(pet.appearance["version"], 2)
+                validate_appearance(pet.appearance)
+                valid_coats = {c[0] for c in BREED_COATS[species]}
+                valid_pats = {p[0] for p in BREED_PATTERNS[species]}
+                self.assertIn(pet.appearance["palette"], valid_coats)
+                self.assertIn(pet.appearance["pattern"], valid_pats)
+                self.assertEqual(len(pet.appearance["genes"]["coat"]), 2)
+        # Multiple coats and patterns appear across random UUIDs
+        coats = {appearance_for_id(str(UUID(int=i)), "cat")["palette"] for i in range(400)}
+        self.assertGreaterEqual(len(coats), 6)
+
+    def test_mendelian_inheritance_blending_and_recessive_throwbacks(self):
+        parent_a = appearance_for_id(str(UUID(int=10)), "dog")
+        parent_b = appearance_for_id(str(UUID(int=20)), "dog")
+        # Force both parents to visibly be solid, but both carry speckled recessively
+        parent_a["pattern"] = "solid"
+        parent_a["genes"]["pattern"] = ["solid", "speckled"]
+        parent_b["pattern"] = "solid"
+        parent_b["genes"]["pattern"] = ["solid", "speckled"]
+        children = [inherit_appearance(parent_a, parent_b, str(UUID(int=1000 + i)), "dog", harmony=0.5)
+                    for i in range(120)]
+        for child in children:
+            validate_appearance(child)
+        # Recessive throwback: solid x solid carriers produce speckled offspring!
+        self.assertTrue(any(c["pattern"] == "speckled" for c in children))
+        # Higher harmony yields more rare/mythic/shimmer outcomes over many rolls
+        low_harmony = [inherit_appearance(parent_a, parent_b, str(UUID(int=2000 + i)), "dog", harmony=0.0)
+                       for i in range(200)]
+        high_harmony = [inherit_appearance(parent_a, parent_b, str(UUID(int=2000 + i)), "dog", harmony=1.0)
+                        for i in range(200)]
+        low_rare = sum(c["rarity"] in ("rare", "mythic") for c in low_harmony)
+        high_rare = sum(c["rarity"] in ("rare", "mythic") for c in high_harmony)
+        self.assertGreater(high_rare, low_rare)
 
     def test_existing_species_keep_classic_and_defaults_are_independent(self):
         for species in ("dog", "blob"):
@@ -61,6 +94,7 @@ class AppearanceTests(unittest.TestCase):
             self.assertEqual(after.appearance, pet.appearance)
             data = snapshot(after, history, NOW + 60)
             self.assertEqual(data["appearance"], pet.appearance)
+            self.assertIn("label", data["coat"])
             data["appearance"]["palette"] = "classic"
             self.assertEqual(after.appearance, pet.appearance)
             backup = Path(directory) / "backup.sqlite3"
@@ -74,7 +108,6 @@ class AppearanceTests(unittest.TestCase):
             pet, *_ = store.transact(NOW)
             legacy = pet.to_dict()
             del legacy["appearance"]
-            # Fixture edits only, inside the store transaction boundary.
             with store.connect() as db:
                 db.execute("UPDATE pets SET state=?", (json.dumps(legacy),))
             with self.assertRaises(ValueError):

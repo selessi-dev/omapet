@@ -43,7 +43,7 @@ def main():
             return 0
         while True:
             now = time.time()
-            p, history, message, notice, roster = store.transact(
+            p, history, message, notice, roster, codex = store.transact(
                 now, action=args.command if args.command in ACTIONS else None, item=getattr(args, "item", None),
                 name=getattr(args, "name", None),
                 notifications=(args.enabled == "on") if hasattr(args, "enabled") else None,
@@ -51,7 +51,7 @@ def main():
                 claim_notice=args.command == "stream", select_pet=getattr(args, "pet_id", None),
                 adopt_species=getattr(args, "species", None), hatch_name=getattr(args, "name", None) if args.command == "hatch" else None,
                 check_in=args.command == "check-in")
-            data = snapshot(p, history, now, message, roster)
+            data = snapshot(p, history, now, message, roster, codex)
             if args.command == "history" and data["kind"] == "pet":
                 history = store.history(p.id)
             if args.command == "waybar":

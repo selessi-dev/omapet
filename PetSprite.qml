@@ -144,5 +144,18 @@ Canvas {
             const px = mirrorProps ? (grid - prop[1] - prop[3]) : prop[1]
             fill(prop[0], px, prop[2], prop[3], prop[4])
         }
+
+        // Rare/mythic shimmer trait: gentle twinkling starlight accent pixels
+        if (animal && appearance && appearance.shimmer === true) {
+            const phase = frame % 6
+            if (phase === 1 || phase === 2) {
+                fill("#fff6cc", detailed ? 3 : 2, detailed ? 3 : 1, 1, 1)
+                if (detailed && phase === 2) fill("#ffffff", 4, 2, 1, 1)
+            }
+            if (phase === 4 || phase === 5) {
+                fill("#fff6cc", grid - 3, detailed ? 5 : 2, 1, 1)
+                if (detailed && phase === 5) fill("#ffffff", grid - 4, 4, 1, 1)
+            }
+        }
     }
 }

@@ -57,7 +57,7 @@ Shift the simulation from Tamagotchi upkeep to a relaxing, rewarding daily compa
 
 ---
 
-## Milestone 3 — Coat Genetics & Randomized Appearance (v2)
+## Milestone 3 — Coat Genetics & Randomized Appearance (Complete ✓)
 
 Unlock rich visual variety across every breed using real, inheritable coat genetics.
 

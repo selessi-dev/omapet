@@ -210,7 +210,7 @@ class Pet:
             raise ValueError("Name must be 1–40 printable characters")
         pet_id = str(uuid.uuid4())
         return cls(pet_id, name.strip(), species, now, now, personality=personality_for_id(pet_id),
-                   next_attention=now + 3 * 3600, appearance=appearance_for_id(pet_id),
+                   next_attention=now + 3 * 3600, appearance=appearance_for_id(pet_id, species),
                    room=room_for_id(pet_id), preferences=preferences_for_id(pet_id, species))
 
     def to_dict(self):
