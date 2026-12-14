@@ -71,7 +71,7 @@ Unlock rich visual variety across every breed using real, inheritable coat genet
 
 ---
 
-## Milestone 4 — Themed Houses & Pet Families
+## Milestone 4 — Themed Houses & Pet Families (Complete ✓)
 
 Evolve Omapet from a 3-slot roster into multiple cozy homes you can visit and cycle through.
 

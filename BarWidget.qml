@@ -46,7 +46,7 @@ Ui.BarWidget {
             anchors.centerIn: parent
             width: Math.min(36, Math.max(16, root.barSize - 2))
             height: width
-            visible: root.pet?.kind !== "egg"
+            visible: root.pet?.kind !== "egg" && root.pet?.kind !== "empty_house"
             petName: root.pet?.name ?? "Biscuit"
             species: root.pet?.species ?? "dog"
             appearance: root.pet?.appearance ?? null
@@ -54,6 +54,15 @@ Ui.BarWidget {
             trick: root.pet?.trick ?? ""
             mood: root.pet?.mood ?? "sleep"
             reducedMotion: Style.reduceMotion
+        }
+        Text {
+            anchors.centerIn: parent
+            visible: root.pet?.kind === "empty_house"
+            text: "󰋜"
+            textFormat: Text.PlainText
+            color: root.bar ? root.bar.barForeground : Commons.Color.foreground
+            font.family: Style.font.family
+            font.pixelSize: Style.font.icon
         }
         EggSprite {
             anchors.centerIn: parent

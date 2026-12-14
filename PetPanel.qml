@@ -11,14 +11,21 @@ Column {
     required property var service
     readonly property var pet: service ? service.pet : null
     readonly property var roster: pet?.roster ?? []
+    readonly property var house: pet?.house ?? null
+    readonly property var houses: pet?.houses ?? []
+    readonly property var houseRoster: pet?.house_roster ?? []
+    readonly property int totalButtons: pet?.total_buttons ?? (pet?.inventory?.buttons || 0)
     readonly property bool isEgg: pet?.kind === "egg"
-    readonly property var roomStyle: Room.styleFor(pet?.room)
+    readonly property bool isEmptyHouse: pet?.kind === "empty_house"
+    readonly property bool isPet: !isEgg && !isEmptyHouse
+    readonly property var roomStyle: Room.styleFor(pet?.room, house?.theme ?? "cottage")
     readonly property var keepsake: Room.keepsakeFor(pet?.room)
     property bool showHistory: false
     property bool showInventory: false
     property bool showTreats: false
     property bool showCodex: false
     property bool showAdopt: false
+    property bool showHouses: false
     property string actionDeck: "care"
 
     readonly property color contentForeground: Commons.Color.popups.text
@@ -36,10 +43,20 @@ Column {
     }
 
     function switchPet(delta) {
-        if (!service || roster.length < 2 || !pet) return
-        const current = roster.findIndex(member => member.id === pet.id)
-        const next = (current + delta + roster.length) % roster.length
-        service.requestPetSelection(roster[next].id)
+        const list = houseRoster.length > 1 ? houseRoster : roster
+        if (!service || list.length < 2 || !pet) return
+        const current = list.findIndex(member => member.id === pet.id)
+        const next = (current + delta + list.length) % list.length
+        service.requestPetSelection(list[next].id)
+    }
+
+    function switchHouse(delta) {
+        if (!service || !house) return
+        const unlocked = houses.filter(h => h.unlocked)
+        if (unlocked.length < 2) return
+        const current = unlocked.findIndex(h => h.id === house.id)
+        const next = (current + delta + unlocked.length) % unlocked.length
+        service.requestHouseSelection(unlocked[next].id)
     }
 
     function selectDeck(deck) {
@@ -49,6 +66,7 @@ Column {
             showInventory = false
             showCodex = false
             showAdopt = false
+            showHouses = false
         }
         if (deck !== "care") {
             showTreats = false
@@ -60,6 +78,7 @@ Column {
         showHistory = drawer === "history" ? !showHistory : false
         showCodex = drawer === "codex" ? !showCodex : false
         showAdopt = drawer === "adopt" ? !showAdopt : false
+        showHouses = drawer === "houses" ? !showHouses : false
     }
 
     function runDeckAction(action) {
@@ -67,12 +86,13 @@ Column {
         if (action === "toss") { service.requestDesktopToss(); return }
         if (action === "drop_treat") { service.requestDesktopTreat(); return }
         if (action === "treats") { showTreats = !showTreats; return }
-        if (action === "history" || action === "inventory" || action === "codex" || action === "adopt") {
+        if (action === "history" || action === "inventory" || action === "codex" || action === "adopt" || action === "houses") {
             openHomeDrawer(action)
             return
         }
         if (service.busy) return
         if (action === "roam") service.requestRoaming("toggle")
+        else if (action === "roam_family") service.requestRoamFamily("toggle")
         else if (action === "quiet") service.requestNotifications(!pet?.settings?.notifications)
         else service.care([action])
     }
@@ -160,6 +180,69 @@ Column {
         }
     }
 
+    // House switcher bar (always visible so users can cycle themed homes & unlock new ones)
+    Row {
+        visible: root.house !== null
+        width: parent.width
+        height: Style.space(26)
+        spacing: Style.spacing.sm
+
+        Ui.Button {
+            readonly property int unlockedCount: root.houses.filter(h => h.unlocked).length
+            iconText: "󰅁"
+            width: Style.space(26)
+            height: Style.space(26)
+            horizontalPadding: 0
+            verticalPadding: 0
+            focusable: true
+            visible: unlockedCount > 1
+            enabled: !root.service?.busy
+            foreground: root.contentMuted
+            accent: root.contentAccent
+            tooltipText: strings.t("house.prev")
+            onClicked: root.switchHouse(-1)
+        }
+
+        Ui.Button {
+            readonly property int unlockedCount: root.houses.filter(h => h.unlocked).length
+            width: unlockedCount > 1
+                ? Math.max(0, parent.width - 2 * Style.space(26) - 2 * parent.spacing)
+                : parent.width
+            height: Style.space(26)
+            iconText: "󰋜"
+            iconSize: Style.font.iconSmall
+            text: root.house
+                ? (root.house.label + " · " + Commons.I18n.formatNumber(root.house.member_count) + "/" + Commons.I18n.formatNumber(root.house.capacity))
+                : ""
+            fontSize: Style.font.bodySmall
+            bordered: true
+            focusable: true
+            selected: root.showHouses
+            foreground: root.contentForeground
+            accent: root.contentAccent
+            onClicked: {
+                if (root.isPet) root.actionDeck = "hearth"
+                root.openHomeDrawer("houses")
+            }
+        }
+
+        Ui.Button {
+            readonly property int unlockedCount: root.houses.filter(h => h.unlocked).length
+            iconText: "󰅂"
+            width: Style.space(26)
+            height: Style.space(26)
+            horizontalPadding: 0
+            verticalPadding: 0
+            focusable: true
+            visible: unlockedCount > 1
+            enabled: !root.service?.busy
+            foreground: root.contentMuted
+            accent: root.contentAccent
+            tooltipText: strings.t("house.next")
+            onClicked: root.switchHouse(1)
+        }
+    }
+
     // Room viewport + sprite
     Rectangle {
         width: parent.width
@@ -221,7 +304,7 @@ Column {
 
         // Grounded floor shadow beneath the pet
         Rectangle {
-            visible: !root.isEgg
+            visible: root.isPet
             anchors.horizontalCenter: parent.horizontalCenter
             y: parent.height - Style.space(22)
             width: Style.space(76)
@@ -236,7 +319,7 @@ Column {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Style.space(4)
-            visible: !root.isEgg
+            visible: root.isPet
             width: 120
             height: 120
             activeFocusOnTab: true
@@ -297,7 +380,7 @@ Column {
 
     // Gentle Rhythm wish strip (zero urgent alarms or sickness)
     Row {
-        visible: !root.isEgg
+        visible: root.isPet
         width: parent.width
         spacing: Style.spacing.md
 
@@ -344,7 +427,7 @@ Column {
 
     // Cozy Bond & Mood strip (warm, readable, non-spreadsheet)
     Column {
-        visible: !root.isEgg && root.pet !== null
+        visible: root.isPet && root.pet !== null
         width: parent.width
         spacing: Style.spacing.sm
 
@@ -470,7 +553,7 @@ Column {
     // Pet metadata
     Text {
         readonly property real ageDays: root.pet ? root.pet.age_days : 0
-        visible: !root.isEgg && root.pet !== null
+        visible: root.isPet && root.pet !== null
         text: root.pet
             ? strings.tn("meta.summary", Math.round(ageDays))
                 .arg(root.pet.personality)
@@ -485,7 +568,7 @@ Column {
 
     // Command decks
     Grid {
-        visible: !root.isEgg
+        visible: root.isPet
         width: parent.width
         columns: 4
         spacing: Style.spacing.md
@@ -516,7 +599,7 @@ Column {
 
     // Active deck actions
     Grid {
-        visible: !root.isEgg
+        visible: root.isPet
         width: parent.width
         columns: 3
         spacing: Style.spacing.md
@@ -540,12 +623,16 @@ Column {
               label: root.pet?.sleeping ? strings.t("action.wake") : strings.t("action.sleep") }
         ] : [
             { id: "room", icon: "󰋜", label: strings.t("action.room").arg(root.roomStyle.label) },
-            { id: "inventory", icon: "󰁶", label: strings.t("action.inventory").arg(Commons.I18n.formatNumber(root.pet?.inventory?.buttons || 0)), active: root.showInventory },
+            { id: "inventory", icon: "󰁶", label: strings.t("action.inventory").arg(Commons.I18n.formatNumber(root.totalButtons)), active: root.showInventory },
+            { id: "houses", icon: "󰋜", label: strings.t("action.houses"), active: root.showHouses },
             { id: "codex", icon: "󱉟", label: strings.t("action.codex"), active: root.showCodex },
             { id: "history", icon: "󰋚", label: strings.t("action.history"), active: root.showHistory },
+            { id: "adopt", icon: "󰪰", label: strings.t("action.adopt_drawer"), active: root.showAdopt },
             { id: "quiet", icon: root.pet?.settings?.notifications ? "󰂛" : "󰂚",
               label: root.pet?.settings?.notifications ? strings.t("action.quiet") : strings.t("action.notices") },
-            { id: "adopt", icon: "󰪰", label: strings.t("action.adopt_drawer"), active: root.showAdopt }
+            { id: "roam_family", icon: "󰩃", label: root.pet?.settings?.roam_family ? strings.t("action.family_roam_on") : strings.t("action.family_roam"),
+              active: Boolean(root.pet?.settings?.roam_family),
+              disabled: root.houseRoster.filter(m => m.kind === "pet").length < 2 }
         ]
 
         Repeater {
@@ -559,7 +646,7 @@ Column {
                 bordered: true
                 focusable: true
                 selected: Boolean(modelData.active)
-                visible: modelData.id !== "adopt" || root.roster.length < 3
+                visible: modelData.id !== "adopt" || (root.house ? root.house.member_count < root.house.capacity : true)
                 enabled: root.pet !== null && !root.service?.busy && !Boolean(modelData.disabled)
                 opacity: enabled ? 1.0 : 0.45
                 horizontalPadding: Style.spacing.md
@@ -781,9 +868,83 @@ Column {
         }
     }
 
-    // Species & Mystery Egg adoption drawer
+    // Themed Houses drawer (visit, unlock, or move active pet)
     Column {
-        visible: !root.isEgg && root.actionDeck === "hearth" && root.showAdopt && root.roster.length < 3
+        visible: root.showHouses && root.houses.length > 0
+        width: parent.width
+        spacing: Style.spacing.md
+
+        Row {
+            width: parent.width
+            Text {
+                width: Math.floor(parent.width * 0.55)
+                text: strings.t("houses.title")
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: root.contentMuted
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+            }
+            Text {
+                width: parent.width - Math.floor(parent.width * 0.55)
+                horizontalAlignment: Text.AlignRight
+                text: strings.tn("inventory.buttons", root.totalButtons).arg(Commons.I18n.formatNumber(root.totalButtons))
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: root.contentMuted
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+            }
+        }
+
+        Repeater {
+            model: root.houses
+            Row {
+                required property var modelData
+                readonly property bool isCurrent: Boolean(root.house && root.house.id === modelData.id)
+                readonly property bool canMoveHere: Boolean(root.isPet && modelData.unlocked && !isCurrent && modelData.member_count < modelData.capacity)
+                width: parent.width
+                spacing: Style.spacing.sm
+
+                Ui.Button {
+                    width: canMoveHere ? Math.floor(parent.width * 0.68) : parent.width
+                    height: Style.space(30)
+                    iconText: modelData.unlocked ? "󰋜" : "󰌾"
+                    text: modelData.unlocked
+                        ? (modelData.label + " (" + Commons.I18n.formatNumber(modelData.member_count) + "/" + Commons.I18n.formatNumber(modelData.capacity) + ")")
+                        : (modelData.label + " · " + Commons.I18n.formatNumber(modelData.price))
+                    bordered: true
+                    focusable: true
+                    selected: isCurrent
+                    enabled: !root.service?.busy && (modelData.unlocked || root.totalButtons >= modelData.price)
+                    opacity: enabled ? 1.0 : 0.45
+                    foreground: root.contentForeground
+                    accent: root.contentAccent
+                    onClicked: {
+                        if (modelData.unlocked) root.service.requestHouseSelection(modelData.id)
+                        else root.service.requestHouseUnlock(modelData.id)
+                    }
+                }
+
+                Ui.Button {
+                    visible: canMoveHere
+                    width: parent.width - Math.floor(parent.width * 0.68) - parent.spacing
+                    height: Style.space(30)
+                    text: strings.t("houses.move_here")
+                    bordered: true
+                    focusable: true
+                    enabled: !root.service?.busy
+                    foreground: root.contentForeground
+                    accent: root.contentAccent
+                    onClicked: root.service.requestMovePet(modelData.id)
+                }
+            }
+        }
+    }
+
+    // Species & Mystery Egg adoption drawer (shown in Home->Adopt OR automatically in an empty house!)
+    Column {
+        visible: (root.isEmptyHouse && !root.showHouses) || (root.isPet && root.actionDeck === "hearth" && root.showAdopt && (root.house ? root.house.member_count < root.house.capacity : true))
         width: parent.width
         spacing: Style.spacing.md
 
@@ -799,10 +960,9 @@ Column {
                 font.pixelSize: Style.font.bodySmall
             }
             Text {
-                readonly property int btns: root.pet?.inventory?.buttons || 0
                 width: parent.width - Math.floor(parent.width * 0.55)
                 horizontalAlignment: Text.AlignRight
-                text: strings.tn("inventory.buttons", btns).arg(Commons.I18n.formatNumber(btns))
+                text: strings.tn("inventory.buttons", root.totalButtons).arg(Commons.I18n.formatNumber(root.totalButtons))
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: root.contentMuted
@@ -818,7 +978,7 @@ Column {
             text: strings.t("adopt.mystery").arg(Commons.I18n.formatNumber(6))
             bordered: true
             focusable: true
-            enabled: root.pet !== null && !root.service?.busy && (root.pet?.inventory?.buttons || 0) >= 6
+            enabled: root.pet !== null && !root.service?.busy && root.totalButtons >= 6
             opacity: enabled ? 1.0 : 0.45
             foreground: root.contentForeground
             accent: root.contentAccent
@@ -846,7 +1006,7 @@ Column {
                     bordered: true
                     focusable: true
                     horizontalPadding: Style.spacing.sm
-                    enabled: root.pet !== null && !root.service?.busy && (root.pet?.inventory?.buttons || 0) >= 10
+                    enabled: root.pet !== null && !root.service?.busy && root.totalButtons >= 10
                     opacity: enabled ? 1.0 : 0.45
                     foreground: root.contentForeground
                     accent: root.contentAccent

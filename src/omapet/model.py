@@ -31,6 +31,13 @@ TREATS = {
     "catnip": {"label": "Minty Leaf"},
 }
 DAILY_BUTTON_LIMIT = 3
+MAX_HOUSE_SIZE = 4
+HOUSES = {
+    "cottage": {"label": "Sunny Cottage", "theme": "cottage", "price": 0},
+    "cabin":   {"label": "Pine Cabin",    "theme": "cabin",   "price": 8},
+    "garden":  {"label": "Sunlit Garden", "theme": "garden",  "price": 10},
+    "loft":    {"label": "Starlight Loft","theme": "loft",    "price": 12},
+}
 
 
 def personality_for_id(pet_id):
@@ -172,11 +179,12 @@ class Pet:
     reaction_until: float = 0
     walk_until: float = 0
     last_notification: float = 0
-    settings: dict = field(default_factory=lambda: {"notifications": True, "mode": "cozy", "roaming": False})
+    settings: dict = field(default_factory=lambda: {"notifications": True, "mode": "cozy", "roaming": False, "roam_family": False})
     appearance: dict = field(default_factory=classic_appearance)
     room: dict = field(default_factory=default_room)
     inventory: dict = field(default_factory=default_inventory)
     preferences: dict = field(default_factory=dict)
+    house_id: str = "cottage"
 
     def __post_init__(self):
         validate_appearance(self.appearance)
@@ -197,21 +205,27 @@ class Pet:
         self.settings.setdefault("notifications", True)
         self.settings.setdefault("mode", "cozy")
         self.settings.setdefault("roaming", False)
-        if not isinstance(self.settings["roaming"], bool):
+        self.settings.setdefault("roam_family", False)
+        if not isinstance(self.settings["roaming"], bool) or not isinstance(self.settings["roam_family"], bool):
             raise ValueError("Roaming setting must be boolean")
+        if not isinstance(self.house_id, str) or self.house_id not in HOUSES:
+            raise ValueError(f"Unknown house: {self.house_id}")
         if isinstance(self.walk_until, bool) or not isinstance(self.walk_until, (int, float)) or self.walk_until < 0:
             raise ValueError("Invalid visual walk deadline")
 
     @classmethod
-    def create(cls, now, name="Biscuit", species="dog"):
+    def create(cls, now, name="Biscuit", species="dog", house_id="cottage"):
         if species not in SPECIES:
             raise ValueError(f"Unknown species: {species}")
+        if house_id not in HOUSES:
+            raise ValueError(f"Unknown house: {house_id}")
         if not name.strip() or len(name) > 40 or any(ord(c) < 32 for c in name):
             raise ValueError("Name must be 1–40 printable characters")
         pet_id = str(uuid.uuid4())
         return cls(pet_id, name.strip(), species, now, now, personality=personality_for_id(pet_id),
                    next_attention=now + 3 * 3600, appearance=appearance_for_id(pet_id, species),
-                   room=room_for_id(pet_id), preferences=preferences_for_id(pet_id, species))
+                   room=room_for_id(pet_id), preferences=preferences_for_id(pet_id, species),
+                   house_id=house_id)
 
     def to_dict(self):
         return asdict(self)

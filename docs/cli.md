@@ -93,6 +93,10 @@ freeform positioning.
 | `waybar` | Emits one Waybar custom-module JSON record. It is a compatibility adapter, not the native sprite UI. |
 | `notifications on\|off` | Persists the desktop-notification preference. |
 | `roam on\|off\|toggle` | Toggles the autonomous bottom-screen-edge desktop stroller. |
+| `roam-family on\|off\|toggle` | Lets awake pets in your active house stroll together on the desktop. |
+| `select-house HOUSE_ID` | Switches to an unlocked themed house (`cottage`, `cabin`, `garden`, `loft`). |
+| `unlock-house HOUSE_ID` | Unlocks a new themed house (`cabin`: 8, `garden`: 10, `loft`: 12 buttons). |
+| `move-pet HOUSE_ID` | Moves the active pet to another unlocked house with space. |
 | `backup DESTINATION` | Creates a new atomic SQLite backup and refuses to overwrite a file. |
 
 The native plugin exposes matching action routes through `omarchy-shell`:

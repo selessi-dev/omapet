@@ -497,7 +497,7 @@ class StorageTests(unittest.TestCase):
 
     def test_personality_persists_through_fetch_transaction(self):
         pet, *_ = self.store.transact(NOW)
-        after, history, message, _, _, _ = Store(self.path).transact(NOW, action="fetch")
+        after, history, message, _, _, _, _ = Store(self.path).transact(NOW, action="fetch")
         self.assertEqual(after.personality, pet.personality)
         self.assertIn("ball", message)
         self.assertTrue(any(event["kind"] == "ACTION" and event["need"] == "fetch" for event in history))
@@ -556,7 +556,7 @@ class StorageTests(unittest.TestCase):
     def test_training_persists_and_cli_exposes_trick_state(self):
         self.store.transact(NOW)
         for session in range(3):
-            pet, history, _, _, _, _ = self.store.transact(NOW + session * 15 * 60, action="train")
+            pet, history, _, _, _, _, _ = self.store.transact(NOW + session * 15 * 60, action="train")
         self.assertEqual(pet.trick, SIGNATURE_TRICKS[pet.personality])
         self.assertTrue(any(event["kind"] == "TRICK_LEARNED" for event in history))
         result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "status"],
@@ -569,44 +569,72 @@ class StorageTests(unittest.TestCase):
         pet.inventory["buttons"] = 10
         with self.store.connect() as db:
             db.execute("UPDATE pets SET state=?", (json.dumps(pet.to_dict()),))
-        active, history, message, _, roster, codex = self.store.transact(NOW, adopt_species="cat")
+        active, history, message, _, roster, codex, _ = self.store.transact(NOW, adopt_species="cat")
         self.assertEqual(active.id, pet.id)
         self.assertEqual(active.inventory["buttons"], 0)
         self.assertEqual(len(roster), 2)
         self.assertEqual(roster[1]["kind"], "egg")
         self.assertIn("dog", codex["species"])
         egg_id = roster[1]["egg"]["id"]
-        egg, history, _, notice, roster, _ = self.store.transact(NOW + 2 * HOUR, select_pet=egg_id, claim_notice=True)
+        egg, history, _, notice, roster, _, _ = self.store.transact(NOW + 2 * HOUR, select_pet=egg_id, claim_notice=True)
         self.assertIsInstance(egg, dict)
         self.assertTrue(egg["hatched_at"])
         self.assertIn("has hatched", notice)
         with self.assertRaises(ValueError):
             self.store.transact(NOW + 2 * HOUR, action="pet")
-        named, history, message, _, roster, codex = self.store.transact(NOW + 2 * HOUR, hatch_name="Miso")
+        named, history, message, _, roster, codex, _ = self.store.transact(NOW + 2 * HOUR, hatch_name="Miso")
         self.assertEqual((named.name, named.species), ("Miso", "cat"))
         self.assertIn("cat", codex["species"])
         self.assertIn("hatches", message)
         self.assertEqual([member["kind"] for member in roster], ["pet", "pet"])
         self.assertTrue(any(event["kind"] == "BIRTH" for event in history))
 
-    def test_roster_caps_eggs_and_advances_unselected_pets(self):
+    def test_roster_caps_house_at_four_and_advances_unselected_pets(self):
         pet, *_ = self.store.transact(NOW)
-        pet.inventory["buttons"] = 30
+        pet.inventory["buttons"] = 40
         with self.store.connect() as db:
             db.execute("UPDATE pets SET state=?", (json.dumps(pet.to_dict()),))
-        _, _, _, _, roster, _ = self.store.transact(NOW, adopt_species="random")
-        _, _, _, _, roster, _ = self.store.transact(NOW, adopt_species="dog")
-        self.assertEqual(len(roster), 3)
+        _, _, _, _, roster, _, _ = self.store.transact(NOW, adopt_species="random")
+        _, _, _, _, roster, _, _ = self.store.transact(NOW, adopt_species="dog")
+        _, _, _, _, roster, _, _ = self.store.transact(NOW, adopt_species="cat")
+        self.assertEqual(len(roster), 4)
         with self.assertRaises(ValueError):
             self.store.transact(NOW, adopt_species="dog")
         with self.assertRaises(ValueError):
             self.store.transact(NOW, adopt_species="random")
         egg_id = roster[1]["egg"]["id"]
         self.store.transact(NOW + 2 * HOUR, select_pet=egg_id, hatch_name="Miso")
-        selected, _, _, _, roster, _ = self.store.transact(NOW + 2 * HOUR + 60, select_pet=pet.id)
+        selected, _, _, _, roster, _, _ = self.store.transact(NOW + 2 * HOUR + 60, select_pet=pet.id)
         self.assertGreater(selected.hunger, pet.hunger)
 
-    def test_version_one_save_upgrades_to_roster_schema_without_resetting_pet(self):
+    def test_themed_houses_unlock_adopt_empty_and_move_pet(self):
+        pet, *_ = self.store.transact(NOW)
+        pet.inventory["buttons"] = 30
+        with self.store.connect() as db:
+            db.execute("UPDATE pets SET state=?", (json.dumps(pet.to_dict()),))
+        # Unlock Pine Cabin (8 buttons) -> becomes empty active house
+        subject, _, msg, _, roster, codex, houses = self.store.transact(NOW, unlock_house="cabin")
+        self.assertIsNone(subject)
+        self.assertIn("Pine Cabin", msg)
+        self.assertEqual(houses["selected"], "cabin")
+        self.assertIn("cabin", houses["unlocked"])
+        empty_snap = snapshot(subject, [], NOW, msg, roster, codex, houses)
+        self.assertEqual(empty_snap["kind"], "empty_house")
+        self.assertEqual(empty_snap["house"]["id"], "cabin")
+        # Adopt a Cat directly into the empty Pine Cabin using pooled household buttons!
+        egg, _, _, _, roster, _, houses = self.store.transact(NOW, adopt_species="cat")
+        self.assertIsInstance(egg, dict)
+        self.assertEqual(egg["house_id"], "cabin")
+        # Hatch Miso into Pine Cabin, then move Biscuit to Pine Cabin too!
+        miso, _, _, _, _, _, _ = self.store.transact(NOW + 2 * HOUR, hatch_name="Miso")
+        self.assertEqual(miso.house_id, "cabin")
+        self.store.transact(NOW + 2 * HOUR, select_pet=pet.id)
+        moved, history, msg, _, _, _, houses = self.store.transact(NOW + 2 * HOUR, move_pet_to="cabin")
+        self.assertEqual(moved.house_id, "cabin")
+        self.assertEqual(houses["selected"], "cabin")
+        self.assertTrue(any(e["kind"] == "MOVED_HOUSE" for e in history))
+
+    def test_version_one_save_upgrades_to_houses_schema_without_resetting_pet(self):
         legacy = Pet.create(NOW)
         path = Path(self.temp.name) / "legacy.sqlite3"
         with sqlite3.connect(path) as db:
@@ -618,18 +646,20 @@ class StorageTests(unittest.TestCase):
             """)
             db.execute("INSERT INTO pets(id,state) VALUES(?,?)", (legacy.id, json.dumps(legacy.to_dict())))
         store = Store(path)
-        restored, _, _, _, roster, _ = store.transact(NOW)
+        restored, _, _, _, roster, _, houses = store.transact(NOW)
         self.assertEqual(restored.id, legacy.id)
+        self.assertEqual(restored.house_id, "cottage")
         self.assertEqual([member["kind"] for member in roster], ["pet"])
+        self.assertEqual(houses["selected"], "cottage")
         with store.connect() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
-            self.assertTrue(db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='eggs'").fetchone())
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertTrue(db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='houses'").fetchone())
 
     def test_invalid_action_rolls_back(self):
         self.store.transact(NOW)
         with self.assertRaises(ValueError):
             self.store.transact(NOW + 3600, action="unknown")
-        p, _, _, _, _, _ = self.store.transact(NOW)
+        p, _, _, _, _, _, _ = self.store.transact(NOW)
         self.assertEqual(p.updated_at, NOW)
 
     def test_invalid_room_is_not_rewritten(self):
@@ -689,9 +719,9 @@ class StorageTests(unittest.TestCase):
         p.hunger = 65
         with self.store.connect() as db:
             db.execute("UPDATE pets SET state=?", (json.dumps(p.to_dict()),))
-        _, _, _, notice, _, _ = self.store.transact(NOW + 60, claim_notice=True)
+        _, _, _, notice, _, _, _ = self.store.transact(NOW + 60, claim_notice=True)
         self.assertIsNotNone(notice)
-        _, _, _, duplicate, _, _ = self.store.transact(NOW + 60, claim_notice=True)
+        _, _, _, duplicate, _, _, _ = self.store.transact(NOW + 60, claim_notice=True)
         self.assertIsNone(duplicate)
 
     def test_answered_call_is_not_notified_later(self):
@@ -699,15 +729,15 @@ class StorageTests(unittest.TestCase):
         p.hunger = 70
         with self.store.connect() as db:
             db.execute("UPDATE pets SET state=?", (json.dumps(p.to_dict()),))
-        p, _, _, _, _, _ = self.store.transact(NOW + 60, action="feed")
+        p, _, _, _, _, _, _ = self.store.transact(NOW + 60, action="feed")
         self.assertNotIn("hunger", p.calls)
-        _, _, _, notice, _, _ = self.store.transact(NOW + 60, claim_notice=True)
+        _, _, _, notice, _, _, _ = self.store.transact(NOW + 60, claim_notice=True)
         self.assertIsNone(notice)
 
     def test_offline_return_history_is_reverse_chronological(self):
         start = NOW + 10 * HOUR + 55 * 60
         self.store.transact(start)
-        _, history, _, _, _, _ = self.store.transact(start + 10 * HOUR)
+        _, history, _, _, _, _, _ = self.store.transact(start + 10 * HOUR)
         timestamps = [event["at"] for event in history]
         self.assertEqual(timestamps, sorted(timestamps, reverse=True))
         self.assertEqual(history[0]["kind"], "RETURN")

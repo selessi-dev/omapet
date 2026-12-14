@@ -1,7 +1,7 @@
 """Small, stable JSON boundary for QML, CLI and future renderers."""
 import html
 from .appearance import ALL_PATTERNS, BREED_COATS, coat_label
-from .model import SPECIES, TREATS
+from .model import HOUSES, MAX_HOUSE_SIZE, SPECIES, TREATS
 
 REACTION_LINES = {
     "curious": "That was fascinating. What is next?",
@@ -77,13 +77,21 @@ def roster_view(roster, now):
     for member in roster or []:
         if member["kind"] == "pet":
             pet = member["pet"]
-            views.append({"id": pet.id, "kind": "pet", "name": pet.name, "species": pet.species,
-                          "sleeping": pet.sleeping})
+            mood, _ = status_for(pet, now)
+            views.append({
+                "id": pet.id, "kind": "pet", "name": pet.name, "species": pet.species,
+                "house_id": pet.house_id, "sleeping": pet.sleeping, "mood": mood,
+                "appearance": dict(pet.appearance), "trick": pet.trick,
+                "toy": pet.inventory["selected"],
+            })
         else:
             egg = member["egg"]
-            views.append({"id": egg["id"], "kind": "egg", "species": egg["species"],
-                          "hatched": egg["hatched_at"] is not None,
-                          "hatch_at": egg["hatch_at"], "hatch_in": max(0, round(egg["hatch_at"] - now))})
+            views.append({
+                "id": egg["id"], "kind": "egg", "species": egg["species"],
+                "house_id": egg.get("house_id", "cottage"),
+                "hatched": egg["hatched_at"] is not None,
+                "hatch_at": egg["hatch_at"], "hatch_in": max(0, round(egg["hatch_at"] - now)),
+            })
     return views
 
 
@@ -117,24 +125,76 @@ def codex_view(codex):
         "rarities": list(codex.get("rarities", [])),
         "total_species": len(adoptable),
         "total_coats": total_coats,
-        "total_patterns": len(ALL_PATTERNS) - 1,  # excludes legacy "classic"
+        "total_patterns": len(ALL_PATTERNS) - 1,
     }
 
 
-def snapshot(p, history, now, message=None, roster=None, codex=None):
-    roster = roster_view(roster, now)
+def houses_view(houses_state, roster_views, fallback_house="cottage"):
+    state = houses_state or {"selected": fallback_house, "unlocked": ["cottage"], "total_buttons": 0}
+    unlocked = set(state.get("unlocked", ["cottage"]))
+    selected_id = state.get("selected", fallback_house)
+    counts = {hid: 0 for hid in HOUSES}
+    for m in roster_views:
+        hid = m.get("house_id", "cottage")
+        if hid in counts:
+            counts[hid] += 1
+    catalog = []
+    active = None
+    for hid, info in HOUSES.items():
+        entry = {
+            "id": hid,
+            "label": info["label"],
+            "theme": info["theme"],
+            "price": info["price"],
+            "unlocked": hid in unlocked,
+            "member_count": counts[hid],
+            "capacity": MAX_HOUSE_SIZE,
+        }
+        catalog.append(entry)
+        if hid == selected_id:
+            active = entry
+    if active is None:
+        active = catalog[0]
+    house_roster = [m for m in roster_views if m.get("house_id", "cottage") == active["id"]]
+    return active, catalog, house_roster, state.get("total_buttons", 0)
+
+
+def snapshot(p, history, now, message=None, roster=None, codex=None, houses_state=None):
+    all_roster = roster_view(roster, now)
+    fallback_house = (p.house_id if hasattr(p, "house_id") else (p.get("house_id", "cottage") if isinstance(p, dict) else "cottage"))
+    active_house, houses_catalog, house_roster, total_buttons = houses_view(houses_state, all_roster, fallback_house)
     codex_data = codex_view(codex)
     adoption_species = [{"id": key, "label": value["label"], "price": 10}
                          for key, value in SPECIES.items() if value.get("adoptable")]
     treats_catalog = [{"id": key, "label": value["label"]} for key, value in TREATS.items()]
+
+    if p is None:
+        return {
+            "protocol": 1, "kind": "empty_house", "id": active_house["id"],
+            "name": active_house["label"], "species": "dog",
+            "house_id": active_house["id"], "house": active_house, "houses": houses_catalog,
+            "house_roster": house_roster, "roster": all_roster, "total_buttons": total_buttons,
+            "line": message or f"{active_house['label']} is cozy and ready for its first friend.",
+            "history": [], "adoption_species": adoption_species, "treats": treats_catalog,
+            "codex": codex_data, "mood": "idle", "sleeping": False, "walk_until": 0,
+            "room": {"version": 3, "style": "sunny", "keepsake": "none", "furniture": [], "placed": []},
+            "inventory": {"buttons": total_buttons, "items": ["ball"], "selected": "ball"},
+            "settings": {"notifications": True, "mode": "cozy", "roaming": False, "roam_family": False},
+        }
+
     if isinstance(p, dict):
         hatched = p["hatched_at"] is not None
-        return {"protocol": 1, "kind": "egg", "id": p["id"], "name": "Hatched egg" if hatched else "Egg",
-                "species": p["species"], "hatched": hatched, "hatch_at": p["hatch_at"],
-                "hatch_in": max(0, round(p["hatch_at"] - now)), "line": message or
-                ("A little name will help them come home." if hatched else "Warmly waiting to hatch."),
-                "history": [], "roster": roster, "adoption_species": adoption_species,
-                "treats": treats_catalog, "codex": codex_data, "mood": "egg", "sleeping": False, "walk_until": 0}
+        return {
+            "protocol": 1, "kind": "egg", "id": p["id"], "name": "Hatched egg" if hatched else "Egg",
+            "species": p["species"], "hatched": hatched, "hatch_at": p["hatch_at"],
+            "hatch_in": max(0, round(p["hatch_at"] - now)), "line": message or
+            ("A little name will help them come home." if hatched else "Warmly waiting to hatch."),
+            "house_id": active_house["id"], "house": active_house, "houses": houses_catalog,
+            "house_roster": house_roster, "roster": all_roster, "total_buttons": total_buttons,
+            "history": [], "adoption_species": adoption_species,
+            "treats": treats_catalog, "codex": codex_data, "mood": "egg", "sleeping": False, "walk_until": 0,
+        }
+
     if now < p.reaction_until and not p.sleeping:
         mood = p.reaction
         if p.reaction == "trick" and p.trick:
@@ -145,8 +205,11 @@ def snapshot(p, history, now, message=None, roster=None, codex=None):
             line = REACTION_LINES[p.personality]
     else:
         mood, line = status_for(p, now)
+
     return {
         "protocol": 1, "kind": "pet", "id": p.id, "name": p.name, "species": p.species,
+        "house_id": p.house_id, "house": active_house, "houses": houses_catalog,
+        "house_roster": house_roster, "total_buttons": max(total_buttons, p.inventory["buttons"]),
         "age_days": round(max(0, now - p.born_at) / 86400, 2), "stage": p.stage, "personality": p.personality,
         "training": p.training, "trick": p.trick,
         "appearance": dict(p.appearance),
@@ -169,7 +232,7 @@ def snapshot(p, history, now, message=None, roster=None, codex=None):
         "calls": list(p.calls),
         "missed_calls": [],
         "history": history, "settings": p.settings,
-        "roster": roster, "adoption_species": adoption_species,
+        "roster": all_roster, "adoption_species": adoption_species,
     }
 
 

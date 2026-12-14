@@ -116,6 +116,30 @@ Item {
         return true
     }
 
+    function requestRoamFamily(mode) {
+        if (["on", "off", "toggle"].indexOf(mode) < 0 || action.running) return false
+        care(["roam-family", mode])
+        return true
+    }
+
+    function requestHouseSelection(houseId) {
+        if (action.running || !houseId) return false
+        care(["select-house", houseId])
+        return true
+    }
+
+    function requestHouseUnlock(houseId) {
+        if (action.running || !houseId) return false
+        care(["unlock-house", houseId])
+        return true
+    }
+
+    function requestMovePet(houseId) {
+        if (action.running || !houseId) return false
+        care(["move-pet", houseId])
+        return true
+    }
+
     function requestDesktopToss() {
         if (!pet || pet.kind !== "pet" || pet.sleeping) return false
         if (!pet.settings?.roaming && !action.running) care(["roam", "on"])
@@ -173,6 +197,18 @@ Item {
         }
         function roam(mode: string): string {
             return root.requestRoaming(mode) ? "started" : "unavailable"
+        }
+        function roamFamily(mode: string): string {
+            return root.requestRoamFamily(mode) ? "started" : "unavailable"
+        }
+        function selectHouse(houseId: string): string {
+            return root.requestHouseSelection(houseId) ? "started" : "unavailable"
+        }
+        function unlockHouse(houseId: string): string {
+            return root.requestHouseUnlock(houseId) ? "started" : "unavailable"
+        }
+        function movePet(houseId: string): string {
+            return root.requestMovePet(houseId) ? "started" : "unavailable"
         }
         function toss(): string {
             return root.requestDesktopToss() ? "started" : "unavailable"

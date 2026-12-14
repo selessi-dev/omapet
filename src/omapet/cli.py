@@ -15,7 +15,8 @@ def main():
     parser.add_argument("--db", help="Alternate SQLite save (useful for isolated development)")
     parser.add_argument("--json", action="store_true", help="Machine-readable snapshot")
     sub = parser.add_subparsers(dest="command", required=True)
-    for cmd in ("status", "history", "stream", "waybar", "select-pet", "adopt", "hatch", "check-in", *ACTIONS):
+    for cmd in ("status", "history", "stream", "waybar", "select-pet", "adopt", "hatch", "check-in",
+                "select-house", "unlock-house", "move-pet", *ACTIONS):
         command = sub.add_parser(cmd)
         if cmd in ("buy", "select", "place"):
             command.add_argument("item")
@@ -23,6 +24,8 @@ def main():
             command.add_argument("item", nargs="?", default=None)
         if cmd == "select-pet":
             command.add_argument("pet_id")
+        if cmd in ("select-house", "unlock-house", "move-pet"):
+            command.add_argument("house_id")
         if cmd == "adopt":
             command.add_argument("species")
         if cmd == "hatch":
@@ -30,6 +33,7 @@ def main():
     sub.add_parser("name").add_argument("name")
     sub.add_parser("notifications").add_argument("enabled", choices=("on", "off"))
     sub.add_parser("roam").add_argument("roam_mode", choices=("on", "off", "toggle"))
+    sub.add_parser("roam-family").add_argument("family_mode", choices=("on", "off", "toggle"))
     sub.add_parser("backup").add_argument("destination")
     args = parser.parse_args()
     try:
@@ -43,15 +47,19 @@ def main():
             return 0
         while True:
             now = time.time()
-            p, history, message, notice, roster, codex = store.transact(
+            p, history, message, notice, roster, codex, houses_state = store.transact(
                 now, action=args.command if args.command in ACTIONS else None, item=getattr(args, "item", None),
                 name=getattr(args, "name", None),
                 notifications=(args.enabled == "on") if hasattr(args, "enabled") else None,
                 roaming=({"on": True, "off": False, "toggle": "toggle"}[args.roam_mode] if hasattr(args, "roam_mode") else None),
+                roam_family=({"on": True, "off": False, "toggle": "toggle"}[args.family_mode] if hasattr(args, "family_mode") else None),
                 claim_notice=args.command == "stream", select_pet=getattr(args, "pet_id", None),
                 adopt_species=getattr(args, "species", None), hatch_name=getattr(args, "name", None) if args.command == "hatch" else None,
-                check_in=args.command == "check-in")
-            data = snapshot(p, history, now, message, roster, codex)
+                check_in=args.command == "check-in",
+                select_house=getattr(args, "house_id", None) if args.command == "select-house" else None,
+                unlock_house=getattr(args, "house_id", None) if args.command == "unlock-house" else None,
+                move_pet_to=getattr(args, "house_id", None) if args.command == "move-pet" else None)
+            data = snapshot(p, history, now, message, roster, codex, houses_state)
             if args.command == "history" and data["kind"] == "pet":
                 history = store.history(p.id)
             if args.command == "waybar":
@@ -62,7 +70,9 @@ def main():
                 for e in reversed(history):
                     print(time.strftime("%b %d %H:%M", time.localtime(e["at"])), e["kind"], e["message"])
             else:
-                if data["kind"] == "egg":
+                if data["kind"] == "empty_house":
+                    print(f'{data["house"]["label"]} · empty\n{data["line"]}')
+                elif data["kind"] == "egg":
                     print(f'{data["name"]} · {data["species"]}\n{data["line"]}')
                 else:
                     print(f'{p.name} · {p.species} · {p.stage} · {data["age_days"]:g} days old\n{data["line"]}')

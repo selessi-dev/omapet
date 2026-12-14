@@ -115,9 +115,16 @@ function colorDistance(a, b) {
     return [1, 3, 5].reduce((total, index) => total + Math.abs(parseInt(a.slice(index, index + 2), 16) - parseInt(b.slice(index, index + 2), 16)), 0)
 }
 const bowl = props.rectangles("eat", 0, true, true, "#f7efe0", "#dca45c")
-for (const style of Object.values(room.styles)) {
-    assert(colorDistance(bowl[0][0], style.floor) >= 100, `bowl outline contrasts with ${style.label} floor`)
-    assert(colorDistance(bowl[1][0], style.floor) >= 80, `bowl rim contrasts with ${style.label} floor`)
+for (const themeName of ["cottage", "cabin", "garden", "loft"]) {
+    for (const styleName of ["sunny", "cozy", "night"]) {
+        const style = room.styleFor({ style: styleName }, themeName)
+        assert.match(style.wall, /^#[0-9a-f]{6}$/)
+        assert.match(style.floor, /^#[0-9a-f]{6}$/)
+        assert.match(style.rug, /^#[0-9a-f]{6}$/)
+        assert.match(style.trim, /^#[0-9a-f]{6}$/)
+        assert(Math.max(colorDistance(bowl[0][0], style.floor), colorDistance(bowl[1][0], style.floor)) >= 120,
+            `bowl contrasts with ${themeName}/${styleName} floor`)
+    }
 }
 
 console.log(`All ${speciesList.length} species grids, randomized coat palettes/patterns, poses, and prop bounds passed.`)

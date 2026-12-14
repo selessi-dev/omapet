@@ -352,6 +352,44 @@ Item {
                 }
             }
 
+            // Family companions strolling alongside the active pet when roam_family is enabled!
+            Repeater {
+                model: (root.pet?.settings?.roam_family === true && root.pet?.house_roster)
+                    ? root.pet.house_roster.filter(m => m.kind === "pet" && !m.sleeping && m.id !== root.pet.id).slice(0, 3)
+                    : []
+                Item {
+                    required property var modelData
+                    required property int index
+                    readonly property real offset: (index + 1) * 76 * (surface.facingRight ? -1 : 1)
+                    x: Math.round(Math.max(surface.minX, Math.min(surface.maxX, surface.posX + offset)))
+                    y: Math.round(surface.height - height - root.bottomClearance)
+                    width: 76
+                    height: 80
+                    Behavior on x {
+                        enabled: !Style.reduceMotion
+                        NumberAnimation { duration: Style.duration(280); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+                    }
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 66
+                        width: 46; height: 7; radius: 4
+                        color: "#14100d"; opacity: 0.26
+                    }
+                    PetSprite {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 0; width: 72; height: 72
+                        petName: modelData.name || "Omapet"
+                        species: modelData.species || "dog"
+                        appearance: modelData.appearance || null
+                        toy: modelData.toy || "ball"
+                        trick: modelData.trick || ""
+                        mood: surface.effectiveMood
+                        facingRight: surface.facingRight
+                        reducedMotion: Style.reduceMotion
+                    }
+                }
+            }
+
             // The roaming companion
             Item {
                 id: rover
