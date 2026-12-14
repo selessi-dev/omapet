@@ -159,16 +159,56 @@ def houses_view(houses_state, roster_views, fallback_house="cottage"):
     return active, catalog, house_roster, state.get("total_buttons", 0)
 
 
+def lineage_view(pet, roster):
+    pets_only = [m["pet"] for m in (roster or []) if m.get("kind") == "pet"]
+    my_parent_ids = {p["id"] for p in pet.lineage.get("parents", [])}
+    children = [
+        {"id": other.id, "name": other.name}
+        for other in pets_only
+        if any(parent["id"] == pet.id for parent in other.lineage.get("parents", []))
+    ]
+    siblings = [
+        {"id": other.id, "name": other.name}
+        for other in pets_only
+        if other.id != pet.id and my_parent_ids and ({p["id"] for p in other.lineage.get("parents", [])} == my_parent_ids)
+    ]
+    birth_id = pet.lineage.get("birth_house", pet.house_id)
+    return {
+        "generation": pet.lineage.get("generation", 1),
+        "parents": list(pet.lineage.get("parents", [])),
+        "children": children,
+        "siblings": siblings,
+        "birth_house": HOUSES.get(birth_id, HOUSES["cottage"])["label"],
+    }
+
+
 def snapshot(p, history, now, message=None, roster=None, codex=None, houses_state=None):
     all_roster = roster_view(roster, now)
     fallback_house = (p.house_id if hasattr(p, "house_id") else (p.get("house_id", "cottage") if isinstance(p, dict) else "cottage"))
     active_house, houses_catalog, house_roster, total_buttons = houses_view(houses_state, all_roster, fallback_house)
+    breeding = (houses_state or {}).get("breeding") or {
+        "eligible": False, "ready": False, "harmony": 0, "pair": [], "species": "",
+        "factors": [], "reason": "Share a house with two pets of the same breed to build Harmony.",
+    }
     codex_data = codex_view(codex)
     adoption_species = [{"id": key, "label": value["label"], "price": 10}
                          for key, value in SPECIES.items() if value.get("adoptable")]
     treats_catalog = [{"id": key, "label": value["label"]} for key, value in TREATS.items()]
 
     if p is None:
+        if (houses_state or {}).get("onboarding"):
+            return {
+                "protocol": 1, "kind": "onboarding", "id": "onboarding",
+                "name": "Welcome to Omapet", "species": "dog",
+                "house_id": active_house["id"], "house": active_house, "houses": houses_catalog,
+                "house_roster": [], "roster": [], "total_buttons": 0,
+                "line": message or "Pick your first companion and give them a cozy name!",
+                "history": [], "adoption_species": adoption_species, "treats": treats_catalog,
+                "codex": codex_data, "mood": "happy", "sleeping": False, "walk_until": 0,
+                "room": {"version": 3, "style": "sunny", "keepsake": "teapot", "furniture": [], "placed": []},
+                "inventory": {"buttons": 0, "items": ["ball"], "selected": "ball"},
+                "settings": {"notifications": True, "mode": "cozy", "roaming": False, "roam_family": False},
+            }
         return {
             "protocol": 1, "kind": "empty_house", "id": active_house["id"],
             "name": active_house["label"], "species": "dog",
@@ -214,6 +254,8 @@ def snapshot(p, history, now, message=None, roster=None, codex=None, houses_stat
         "training": p.training, "trick": p.trick,
         "appearance": dict(p.appearance),
         "coat": coat_summary(p),
+        "lineage": lineage_view(p, roster),
+        "breeding": breeding,
         "codex": codex_data,
         "room": dict(p.room),
         "inventory": {"buttons": p.inventory["buttons"], "items": list(p.inventory["items"]),

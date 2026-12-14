@@ -17,25 +17,30 @@ Column {
     readonly property int totalButtons: pet?.total_buttons ?? (pet?.inventory?.buttons || 0)
     readonly property bool isEgg: pet?.kind === "egg"
     readonly property bool isEmptyHouse: pet?.kind === "empty_house"
-    readonly property bool isPet: !isEgg && !isEmptyHouse
-    readonly property var roomStyle: Room.styleFor(pet?.room, house?.theme ?? "cottage")
+    readonly property bool isOnboarding: pet?.kind === "onboarding"
+    readonly property bool isPet: !isEgg && !isEmptyHouse && !isOnboarding
+    readonly property string houseTheme: house?.theme ?? "cottage"
+    readonly property string lightingStyle: pet?.room?.style ?? "sunny"
+    readonly property var roomStyle: Room.styleFor(pet?.room, houseTheme)
     readonly property var keepsake: Room.keepsakeFor(pet?.room)
-    property bool showHistory: false
-    property bool showInventory: false
+
+    // Trimmed, homey navigation: just 3 tabs (hangout, home, family)
+    property string activeTab: "hangout"
+    property string familySection: "houses" // houses, adopt, codex
     property bool showTreats: false
-    property bool showCodex: false
-    property bool showAdopt: false
-    property bool showHouses: false
-    property string actionDeck: "care"
+    property bool showMemories: false
+    property bool editingName: false
+    property string onboardingSpecies: "dog"
 
     readonly property color contentForeground: Commons.Color.popups.text
     readonly property color contentMuted: Commons.Color.muted
     readonly property color contentAccent: Commons.Color.accent
     readonly property color contentUrgent: Commons.Color.urgent
+    readonly property int iconBtnSize: Style.space(28)
     readonly property int controlHeight: Style.space(32)
 
     signal closeRequested()
-    spacing: Style.spacing.xl
+    spacing: Style.spacing.lg
 
     Commons.Translations {
         id: strings
@@ -50,55 +55,17 @@ Column {
         service.requestPetSelection(list[next].id)
     }
 
-    function switchHouse(delta) {
-        if (!service || !house) return
-        const unlocked = houses.filter(h => h.unlocked)
-        if (unlocked.length < 2) return
-        const current = unlocked.findIndex(h => h.id === house.id)
-        const next = (current + delta + unlocked.length) % unlocked.length
-        service.requestHouseSelection(unlocked[next].id)
+    function openHouses() {
+        activeTab = "family"
+        familySection = "houses"
     }
 
-    function selectDeck(deck) {
-        actionDeck = deck
-        if (deck !== "hearth") {
-            showHistory = false
-            showInventory = false
-            showCodex = false
-            showAdopt = false
-            showHouses = false
-        }
-        if (deck !== "care") {
-            showTreats = false
-        }
-    }
-
-    function openHomeDrawer(drawer) {
-        showInventory = drawer === "inventory" ? !showInventory : false
-        showHistory = drawer === "history" ? !showHistory : false
-        showCodex = drawer === "codex" ? !showCodex : false
-        showAdopt = drawer === "adopt" ? !showAdopt : false
-        showHouses = drawer === "houses" ? !showHouses : false
-    }
-
-    function runDeckAction(action) {
-        if (!service) return
-        if (action === "toss") { service.requestDesktopToss(); return }
-        if (action === "drop_treat") { service.requestDesktopTreat(); return }
-        if (action === "treats") { showTreats = !showTreats; return }
-        if (action === "history" || action === "inventory" || action === "codex" || action === "adopt" || action === "houses") {
-            openHomeDrawer(action)
-            return
-        }
-        if (service.busy) return
-        if (action === "roam") service.requestRoaming("toggle")
-        else if (action === "roam_family") service.requestRoamFamily("toggle")
-        else if (action === "quiet") service.requestNotifications(!pet?.settings?.notifications)
-        else service.care([action])
-    }
-
-    function hasNeed(need) {
-        return Boolean(pet && pet.calls && pet.calls.indexOf(need) >= 0)
+    function firstWish() {
+        const calls = pet?.calls ?? []
+        if (calls.indexOf("hunger") >= 0) return { icon: "󰩰", label: strings.t("needs.hunger"), action: "feed" }
+        if (calls.indexOf("cleanliness") >= 0) return { icon: "󰦠", label: strings.t("needs.cleanliness"), action: "clean" }
+        if (calls.indexOf("attention") >= 0) return { icon: "󰏩", label: strings.t("needs.attention"), action: "play" }
+        return null
     }
 
     function treatLabel(id) {
@@ -114,157 +81,327 @@ Column {
         return dt.toLocaleString(Qt.locale(Commons.I18n.formatLocale), "ddd HH:mm")
     }
 
-    // Header bar
+    // 1. Clean Identity Header (merges Name, inline Rename, Roam, Quiet, and Close!)
     Row {
         width: parent.width
-        height: root.controlHeight
-        spacing: Style.spacing.sm
+        spacing: Style.spacing.xs
 
-        Ui.Button {
-            iconText: "󰅁"
-            width: root.controlHeight
-            height: root.controlHeight
-            horizontalPadding: 0
-            verticalPadding: 0
-            focusable: true
-            enabled: root.roster.length > 1 && !root.service?.busy
-            opacity: enabled ? 1.0 : 0.4
-            foreground: root.contentForeground
-            accent: root.contentAccent
-            tooltipText: strings.t("header.prev")
-            Accessible.name: strings.t("header.prev")
-            onClicked: root.switchPet(-1)
+        readonly property int rightBtnsWidth: (root.isPet ? 4 : 1) * root.iconBtnSize + (root.isPet ? 3 : 0) * spacing
+
+        Column {
+            visible: !root.editingName
+            width: Math.max(0, parent.width - parent.rightBtnsWidth - parent.spacing)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 1
+
+            Text {
+                width: parent.width
+                text: root.pet ? root.pet.name : strings.t("header.fallback")
+                textFormat: Text.PlainText
+                color: root.contentForeground
+                font.family: Style.font.family
+                font.pixelSize: Style.font.heading
+                font.bold: true
+                elide: Text.ElideRight
+            }
+
+            Text {
+                width: parent.width
+                visible: root.isPet && root.pet !== null
+                text: root.pet
+                    ? strings.t("meta.subtitle")
+                        .arg(root.pet.personality)
+                        .arg(root.pet.stage)
+                        .arg(root.pet.bond ? root.pet.bond.tier : "")
+                    : ""
+                textFormat: Text.PlainText
+                color: root.contentMuted
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+                elide: Text.ElideRight
+            }
         }
 
-        Text {
-            width: Math.max(0, parent.width - 3 * root.controlHeight - 3 * parent.spacing)
-            height: parent.height
-            text: root.pet ? root.pet.name : strings.t("header.fallback")
-            textFormat: Text.PlainText
-            color: root.contentForeground
-            font.family: Style.font.family
-            font.pixelSize: Style.font.heading
-            font.bold: true
-            elide: Text.ElideRight
-            verticalAlignment: Text.AlignVCenter
-        }
+        // Inline Pet Rename bar
+        Row {
+            visible: root.editingName && root.isPet
+            width: Math.max(0, parent.width - root.iconBtnSize - parent.spacing)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.spacing.xs
 
-        Ui.Button {
-            iconText: "󰅂"
-            width: root.controlHeight
-            height: root.controlHeight
-            horizontalPadding: 0
-            verticalPadding: 0
-            focusable: true
-            enabled: root.roster.length > 1 && !root.service?.busy
-            opacity: enabled ? 1.0 : 0.4
-            foreground: root.contentForeground
-            accent: root.contentAccent
-            tooltipText: strings.t("header.next")
-            Accessible.name: strings.t("header.next")
-            onClicked: root.switchPet(1)
-        }
+            Ui.TextField {
+                id: renameField
+                width: Math.max(80, parent.width - saveNameBtn.width - parent.spacing)
+                placeholderText: root.pet ? root.pet.name : "Biscuit"
+                maximumLength: 40
+                foreground: root.contentForeground
+                accent: root.contentAccent
+                onAccepted: {
+                    if (text.trim().length > 0 && root.service) root.service.requestRename(text)
+                    root.editingName = false
+                }
+            }
 
-        Ui.Button {
-            iconText: "󰅖"
-            width: root.controlHeight
-            height: root.controlHeight
-            horizontalPadding: 0
-            verticalPadding: 0
-            focusable: true
-            foreground: root.contentForeground
-            accent: root.contentAccent
-            tooltipText: strings.t("header.close")
-            Accessible.name: strings.t("header.close")
-            onClicked: root.closeRequested()
-        }
-    }
-
-    // House switcher bar (always visible so users can cycle themed homes & unlock new ones)
-    Row {
-        visible: root.house !== null
-        width: parent.width
-        height: Style.space(26)
-        spacing: Style.spacing.sm
-
-        Ui.Button {
-            readonly property int unlockedCount: root.houses.filter(h => h.unlocked).length
-            iconText: "󰅁"
-            width: Style.space(26)
-            height: Style.space(26)
-            horizontalPadding: 0
-            verticalPadding: 0
-            focusable: true
-            visible: unlockedCount > 1
-            enabled: !root.service?.busy
-            foreground: root.contentMuted
-            accent: root.contentAccent
-            tooltipText: strings.t("house.prev")
-            onClicked: root.switchHouse(-1)
-        }
-
-        Ui.Button {
-            readonly property int unlockedCount: root.houses.filter(h => h.unlocked).length
-            width: unlockedCount > 1
-                ? Math.max(0, parent.width - 2 * Style.space(26) - 2 * parent.spacing)
-                : parent.width
-            height: Style.space(26)
-            iconText: "󰋜"
-            iconSize: Style.font.iconSmall
-            text: root.house
-                ? (root.house.label + " · " + Commons.I18n.formatNumber(root.house.member_count) + "/" + Commons.I18n.formatNumber(root.house.capacity))
-                : ""
-            fontSize: Style.font.bodySmall
-            bordered: true
-            focusable: true
-            selected: root.showHouses
-            foreground: root.contentForeground
-            accent: root.contentAccent
-            onClicked: {
-                if (root.isPet) root.actionDeck = "hearth"
-                root.openHomeDrawer("houses")
+            Ui.Button {
+                id: saveNameBtn
+                height: root.iconBtnSize
+                text: strings.t("header.save")
+                fontSize: Style.font.bodySmall
+                bordered: true; focusable: true
+                enabled: renameField.text.trim().length > 0 && !root.service?.busy
+                opacity: enabled ? 1.0 : 0.45
+                foreground: root.contentForeground
+                accent: root.contentAccent
+                onClicked: {
+                    if (root.service) root.service.requestRename(renameField.text)
+                    root.editingName = false
+                }
             }
         }
 
         Ui.Button {
-            readonly property int unlockedCount: root.houses.filter(h => h.unlocked).length
-            iconText: "󰅂"
-            width: Style.space(26)
-            height: Style.space(26)
-            horizontalPadding: 0
-            verticalPadding: 0
+            visible: root.isPet && !root.editingName
+            anchors.verticalCenter: parent.verticalCenter
+            iconText: "󰏫"
+            iconSize: Style.font.iconSmall
+            width: root.iconBtnSize; height: root.iconBtnSize
+            horizontalPadding: 0; verticalPadding: 0
             focusable: true
-            visible: unlockedCount > 1
             enabled: !root.service?.busy
             foreground: root.contentMuted
             accent: root.contentAccent
-            tooltipText: strings.t("house.next")
-            onClicked: root.switchHouse(1)
+            tooltipText: strings.t("header.rename_tip")
+            onClicked: {
+                renameField.text = root.pet ? root.pet.name : ""
+                root.editingName = true
+                renameField.forceActiveFocus()
+            }
+        }
+
+        Ui.Button {
+            visible: root.isPet && !root.editingName
+            anchors.verticalCenter: parent.verticalCenter
+            iconText: "󰩄"
+            iconSize: Style.font.iconSmall
+            width: root.iconBtnSize; height: root.iconBtnSize
+            horizontalPadding: 0; verticalPadding: 0
+            focusable: true
+            selected: Boolean(root.pet?.settings?.roaming)
+            bordered: Boolean(root.pet?.settings?.roaming)
+            enabled: !root.service?.busy
+            opacity: enabled ? 1.0 : 0.4
+            foreground: root.pet?.settings?.roaming ? root.contentAccent : root.contentMuted
+            accent: root.contentAccent
+            tooltipText: strings.t("header.roam_tip")
+            onClicked: if (root.service) root.service.requestRoaming("toggle")
+        }
+
+        Ui.Button {
+            visible: root.isPet && !root.editingName
+            anchors.verticalCenter: parent.verticalCenter
+            iconText: root.pet?.settings?.notifications ? "󰂚" : "󰂛"
+            iconSize: Style.font.iconSmall
+            width: root.iconBtnSize; height: root.iconBtnSize
+            horizontalPadding: 0; verticalPadding: 0
+            focusable: true
+            enabled: !root.service?.busy
+            opacity: enabled ? 1.0 : 0.4
+            foreground: root.contentMuted
+            accent: root.contentAccent
+            tooltipText: root.pet?.settings?.notifications ? strings.t("header.notices_on") : strings.t("header.notices_off")
+            onClicked: if (root.service) root.service.requestNotifications(!root.pet?.settings?.notifications)
+        }
+
+        Ui.Button {
+            anchors.verticalCenter: parent.verticalCenter
+            iconText: "󰅖"
+            iconSize: Style.font.iconSmall
+            width: root.iconBtnSize; height: root.iconBtnSize
+            horizontalPadding: 0; verticalPadding: 0
+            focusable: true
+            foreground: root.contentMuted
+            accent: root.contentAccent
+            tooltipText: strings.t("header.close")
+            onClicked: {
+                if (root.editingName) root.editingName = false
+                else root.closeRequested()
+            }
         }
     }
 
-    // Room viewport + sprite
+    // 2. Hero Cozy Room Viewport (rich atmospheric pet-sim home!)
     Rectangle {
+        id: roomCanvas
         width: parent.width
-        height: Style.space(132)
-        radius: Math.max(Style.cornerRadius, Style.space(8))
+        height: Style.space(166)
+        radius: Math.max(Style.cornerRadius, Style.space(10))
         color: root.roomStyle.wall
+        border.width: 1
+        border.color: Util.alpha(root.contentForeground, 0.16)
         clip: true
-        Behavior on color { ColorAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
 
-        Rectangle { x: 0; y: parent.height - Style.space(32); width: parent.width; height: Style.space(32); color: root.roomStyle.floor }
-        Rectangle { x: 14; y: 16; width: 28; height: 32; radius: 3; color: root.roomStyle.trim; border.color: root.roomStyle.floor; border.width: 2 }
-        Rectangle { x: 18; y: 20; width: 20; height: 24; color: Util.alpha(root.contentAccent, 0.24) }
-        Rectangle { x: parent.width - 62; y: parent.height - 28; width: 48; height: 14; radius: 7; color: root.roomStyle.rug }
-        Rectangle { x: 24; y: parent.height - 22; width: parent.width - 48; height: 2; color: root.roomStyle.trim; opacity: 0.55 }
+        // Theme-specific subtle wall texture
+        // Cottage: warm lower wainscoting strip
+        Rectangle {
+            visible: root.houseTheme === "cottage"
+            x: 0; y: parent.height - 76; width: parent.width; height: 34
+            color: root.roomStyle.wallAccent
+            opacity: 0.75
+        }
+        Rectangle {
+            visible: root.houseTheme === "cottage"
+            x: 0; y: parent.height - 77; width: parent.width; height: 2
+            color: root.roomStyle.trim
+            opacity: 0.6
+        }
 
-        // Keepsake
+        // Cabin: horizontal cedar timber log lines
+        Repeater {
+            model: root.houseTheme === "cabin" ? 5 : 0
+            Rectangle {
+                required property int index
+                x: 0; y: 20 + index * 22; width: roomCanvas.width; height: 2
+                color: root.roomStyle.wallAccent
+                opacity: 0.7
+            }
+        }
+
+        // Garden: cozy wooden garden fence behind the grass
+        Row {
+            visible: root.houseTheme === "garden"
+            x: 6; y: parent.height - 64; spacing: 10
+            Repeater {
+                model: 16
+                Rectangle { width: 12; height: 26; radius: 2; color: root.roomStyle.trim; opacity: 0.55 }
+            }
+        }
+
+        // Loft: subtle architectural wall panel lines
+        Repeater {
+            model: root.houseTheme === "loft" ? 3 : 0
+            Rectangle {
+                required property int index
+                x: 70 + index * 96; y: 0; width: 1; height: roomCanvas.height - 42
+                color: root.roomStyle.wallAccent
+                opacity: 0.55
+            }
+        }
+
+        // Framed Multi-Pane Window (left wall) with real sky, sunbeam / sunset / starry night!
         Item {
-            x: parent.width - 50
-            y: parent.height - 88
-            width: 32
-            height: 54
+            visible: root.houseTheme !== "garden"
+            x: 18; y: 40; width: 46; height: 50
+
+            // Subtle warm sunbeam / moonlight glow cast onto the room
+            Rectangle {
+                x: 4; y: 42; width: 64; height: 58; rotation: -14
+                color: root.roomStyle.light
+                opacity: root.lightingStyle === "night" ? 0.08 : 0.16
+            }
+
+            // Window frame & sky
+            Rectangle {
+                anchors.fill: parent
+                radius: 4
+                color: root.roomStyle.sky
+                border.width: 3
+                border.color: root.roomStyle.trim
+
+                // Sunny golden sun corner
+                Rectangle {
+                    visible: root.lightingStyle === "sunny"
+                    x: 28; y: 7; width: 9; height: 9; radius: 5
+                    color: "#ffe680"
+                }
+                // Cozy warm sunset horizon
+                Rectangle {
+                    visible: root.lightingStyle === "cozy"
+                    x: 3; y: 28; width: parent.width - 6; height: 19
+                    color: "#f2b880"; opacity: 0.65
+                }
+                // Night moon & twinkling stars
+                Rectangle {
+                    visible: root.lightingStyle === "night"
+                    x: 28; y: 8; width: 8; height: 8; radius: 4
+                    color: "#f5ebc6"
+                }
+                Rectangle {
+                    visible: root.lightingStyle === "night"
+                    x: 31; y: 7; width: 6; height: 6; radius: 3
+                    color: root.roomStyle.sky
+                }
+                Rectangle { visible: root.lightingStyle === "night"; x: 10; y: 12; width: 2; height: 2; color: "#ffffff" }
+                Rectangle { visible: root.lightingStyle === "night"; x: 18; y: 22; width: 2; height: 2; color: "#ffe9a8" }
+                Rectangle { visible: root.lightingStyle === "night"; x: 32; y: 31; width: 2; height: 2; color: "#ffffff" }
+
+                // Cross mullions
+                Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 2; width: 2; height: parent.height - 4; color: root.roomStyle.trim }
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; x: 2; width: parent.width - 4; height: 2; color: root.roomStyle.trim }
+            }
+            // Windowsill
+            Rectangle { x: -3; y: parent.height - 2; width: parent.width + 6; height: 4; radius: 2; color: root.roomStyle.trim }
+        }
+
+        // Garden sky sun/moon when outdoors
+        Rectangle {
+            visible: root.houseTheme === "garden"
+            x: 26; y: 40; width: 18; height: 18; radius: 9
+            color: root.lightingStyle === "night" ? "#f5ebc6" : "#ffe680"
+            opacity: 0.9
+        }
+
+        // Floor with subtle baseboard & depth shading
+        Rectangle {
+            x: 0; y: parent.height - 44; width: parent.width; height: 44
+            color: root.roomStyle.floor
+        }
+        Rectangle {
+            x: 0; y: parent.height - 44; width: parent.width; height: 5
+            color: root.roomStyle.floorShade
+            opacity: 0.65
+        }
+        Rectangle {
+            x: 0; y: parent.height - 46; width: parent.width; height: 2
+            color: root.roomStyle.trim
+            opacity: 0.55
+        }
+
+        // Cozy centered woven rug beneath Biscuit!
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: parent.height - 32
+            width: 146; height: 24; radius: 12
+            color: root.roomStyle.rug
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.width - 14; height: parent.height - 8; radius: 8
+                color: "transparent"
+                border.width: 2
+                border.color: root.roomStyle.rugInner
+                opacity: 0.75
+            }
+        }
+
+        // Garden flowers when in Sunlit Garden
+        Row {
+            visible: root.houseTheme === "garden"
+            x: 24; y: parent.height - 34; spacing: 14
+            Rectangle { width: 5; height: 5; radius: 3; color: "#f7e38d" }
+            Rectangle { width: 5; height: 5; radius: 3; color: "#f4a3b5" }
+        }
+
+        // Keepsake (right side, with warm glow on lamp at night/cozy!)
+        Item {
+            x: parent.width - 52
+            y: parent.height - 96
+            width: 34; height: 54
             visible: root.keepsake.label !== ""
+            Rectangle {
+                visible: root.pet?.room?.keepsake === "lamp" && root.lightingStyle !== "sunny"
+                x: -4; y: 0; width: 42; height: 42; radius: 21
+                color: "#ffe48c"; opacity: 0.22
+            }
             Rectangle { visible: root.pet?.room?.keepsake === "sprig"; x: 11; y: 35; width: 11; height: 12; radius: 2; color: root.roomStyle.trim }
             Rectangle { visible: root.pet?.room?.keepsake === "sprig"; x: 15; y: 10; width: 3; height: 28; color: "#587a4b"; rotation: -9; transformOrigin: Item.Bottom }
             Rectangle { visible: root.pet?.room?.keepsake === "sprig"; x: 6; y: 16; width: 11; height: 5; radius: 3; color: "#6c9655"; rotation: -25 }
@@ -277,57 +414,56 @@ Column {
             Rectangle { visible: root.pet?.room?.keepsake === "lamp"; x: 9; y: 43; width: 15; height: 4; radius: 2; color: root.roomStyle.trim }
         }
 
-        // Fixed furniture
+        // Placed furniture
         Item {
             visible: Boolean(root.pet?.room?.placed && root.pet.room.placed.indexOf("cushion") >= 0)
-            x: 16; y: parent.height - 42; width: 40; height: 12
-            Rectangle { anchors.fill: parent; radius: 6; color: root.roomStyle.rug; border.color: root.roomStyle.trim; border.width: 2 }
-            Rectangle { x: 12; y: 3; width: 16; height: 2; radius: 1; color: root.roomStyle.trim; opacity: 0.7 }
+            x: 18; y: parent.height - 50; width: 44; height: 14
+            Rectangle { anchors.fill: parent; radius: 7; color: root.roomStyle.rug; border.color: root.roomStyle.trim; border.width: 2 }
+            Rectangle { x: 14; y: 4; width: 16; height: 2; radius: 1; color: root.roomStyle.trim; opacity: 0.7 }
         }
         Item {
             visible: Boolean(root.pet?.room?.placed && root.pet.room.placed.indexOf("shelf") >= 0)
-            x: parent.width - 112; y: 16; width: 46; height: 22
-            Rectangle { x: 0; y: 3; width: 46; height: 4; color: root.roomStyle.trim }
+            x: parent.width - 122; y: 42; width: 50; height: 22
+            Rectangle { x: 0; y: 3; width: 50; height: 4; color: root.roomStyle.trim }
             Rectangle { x: 3; y: 7; width: 3; height: 15; color: root.roomStyle.trim }
-            Rectangle { x: 40; y: 7; width: 3; height: 15; color: root.roomStyle.trim }
+            Rectangle { x: 44; y: 7; width: 3; height: 15; color: root.roomStyle.trim }
             Rectangle { x: 9; y: 8; width: 5; height: 10; color: "#c88959" }
-            Rectangle { x: 16; y: 8; width: 5; height: 10; color: "#7182a3" }
-            Rectangle { x: 23; y: 8; width: 5; height: 10; color: "#b86f65" }
+            Rectangle { x: 17; y: 8; width: 5; height: 10; color: "#7182a3" }
+            Rectangle { x: 25; y: 8; width: 5; height: 10; color: "#b86f65" }
+            Rectangle { x: 33; y: 10; width: 5; height: 8; color: "#6c9655" }
         }
         Item {
             visible: Boolean(root.pet?.room?.placed && root.pet.room.placed.indexOf("stool") >= 0)
-            x: parent.width - 98; y: parent.height - 43; width: 24; height: 18
-            Rectangle { x: 0; y: 0; width: 24; height: 6; radius: 2; color: "#9c6b4e" }
-            Rectangle { x: 3; y: 6; width: 4; height: 12; color: "#76503f" }
-            Rectangle { x: 17; y: 6; width: 4; height: 12; color: "#76503f" }
+            x: parent.width - 96; y: parent.height - 52; width: 26; height: 18
+            Rectangle { x: 0; y: 0; width: 26; height: 6; radius: 2; color: "#9c6b4e" }
+            Rectangle { x: 4; y: 6; width: 4; height: 12; color: "#76503f" }
+            Rectangle { x: 18; y: 6; width: 4; height: 12; color: "#76503f" }
         }
 
         // Grounded floor shadow beneath the pet
         Rectangle {
-            visible: root.isPet
+            visible: root.isPet || root.isOnboarding
             anchors.horizontalCenter: parent.horizontalCenter
-            y: parent.height - Style.space(22)
-            width: Style.space(76)
-            height: Style.space(10)
-            radius: height / 2
+            y: parent.height - 26
+            width: 82; height: 10; radius: 5
             color: "#1b1412"
-            opacity: 0.22
+            opacity: 0.24
         }
 
+        // Interactive Pet Stage (click or Tab+Space/Enter to pet; also live preview during onboarding!)
         Item {
             id: petStage
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: Style.space(4)
-            visible: root.isPet
-            width: 120
-            height: 120
-            activeFocusOnTab: true
+            anchors.bottomMargin: 8
+            visible: root.isPet || root.isOnboarding
+            width: 120; height: 120
+            activeFocusOnTab: root.isPet
             Accessible.role: Accessible.Button
             Accessible.name: strings.t("roaming.pet").arg(root.pet ? root.pet.name : "Biscuit")
-            Keys.onReturnPressed: if (root.service && !root.service.busy) root.service.care(["pet"])
-            Keys.onEnterPressed: if (root.service && !root.service.busy) root.service.care(["pet"])
-            Keys.onSpacePressed: if (root.service && !root.service.busy) root.service.care(["pet"])
+            Keys.onReturnPressed: if (root.isPet && root.service && !root.service.busy) { heartPop.trigger(); root.service.care(["pet"]) }
+            Keys.onEnterPressed: if (root.isPet && root.service && !root.service.busy) { heartPop.trigger(); root.service.care(["pet"]) }
+            Keys.onSpacePressed: if (root.isPet && root.service && !root.service.busy) { heartPop.trigger(); root.service.care(["pet"]) }
 
             Rectangle {
                 anchors.fill: parent
@@ -340,171 +476,307 @@ Column {
             PetSprite {
                 anchors.fill: parent
                 petName: root.pet?.name ?? "Biscuit"
-                species: root.pet?.species ?? "dog"
-                appearance: root.pet?.appearance ?? null
+                species: root.isOnboarding ? root.onboardingSpecies : (root.pet?.species ?? "dog")
+                appearance: root.isOnboarding ? ({ palette: "classic", pattern: "classic" }) : (root.pet?.appearance ?? null)
                 toy: root.pet?.inventory?.selected ?? "ball"
                 trick: root.pet?.trick ?? ""
-                mood: root.pet?.mood ?? "sleep"
+                mood: root.isOnboarding ? "happy" : (root.pet?.mood ?? "sleep")
                 reducedMotion: Style.reduceMotion
+            }
+
+            // Instant tactile floating heart pop on pet click!
+            Text {
+                id: heartPop
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 20
+                opacity: 0
+                text: "♥"
+                textFormat: Text.PlainText
+                color: "#f28ca0"
+                font.family: Style.font.family
+                font.pixelSize: Style.font.heading
+                function trigger() {
+                    if (Style.reduceMotion) return
+                    heartAnim.restart()
+                }
+                ParallelAnimation {
+                    id: heartAnim
+                    NumberAnimation { target: heartPop; property: "y"; from: 26; to: 4; duration: Style.duration(280); easing.type: Easing.OutCubic }
+                    SequentialAnimation {
+                        NumberAnimation { target: heartPop; property: "opacity"; from: 0; to: 1; duration: Style.duration(90) }
+                        NumberAnimation { target: heartPop; property: "opacity"; from: 1; to: 0; duration: Style.duration(190) }
+                    }
+                }
             }
 
             MouseArea {
                 anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
+                cursorShape: root.isPet ? Qt.PointingHandCursor : Qt.ArrowCursor
+                enabled: root.isPet
                 onClicked: {
                     petStage.forceActiveFocus()
+                    heartPop.trigger()
                     if (root.service && !root.service.busy) root.service.care(["pet"])
                 }
             }
         }
+
         EggSprite {
             anchors.centerIn: parent
             visible: root.isEgg
-            width: 76
-            height: 92
+            width: 76; height: 92
             hatched: Boolean(root.pet?.hatched)
         }
-    }
 
-    // Status line
-    Text {
-        width: parent.width
-        text: root.service?.error || root.service?.feedback || root.pet?.line || strings.t("status.fallback")
-        textFormat: Text.PlainText
-        wrapMode: Text.WordWrap
-        color: root.service?.error ? root.contentUrgent : root.contentForeground
-        font.family: Style.font.family
-        font.pixelSize: Style.font.subtitle
-        height: Style.space(36)
-    }
+        // Subtle in-room corner buttons with native Omarchy hover & tooltips!
+        Ui.Button {
+            visible: !root.isOnboarding && root.house !== null
+            x: 8; y: 8
+            height: 24
+            horizontalPadding: 8; verticalPadding: 0
+            iconText: "󰋜"
+            iconSize: Style.font.caption
+            text: root.house
+                ? (root.house.label + " · " + Commons.I18n.formatNumber(root.house.member_count) + "/" + Commons.I18n.formatNumber(root.house.capacity))
+                : ""
+            fontSize: Style.font.caption
+            background: Qt.rgba(0.08, 0.08, 0.11, 0.56)
+            foreground: "#f5efe6"
+            accent: root.contentAccent
+            tooltipText: strings.t("room.house_tip")
+            onClicked: root.openHouses()
+        }
 
-    // Gentle Rhythm wish strip (zero urgent alarms or sickness)
-    Row {
-        visible: root.isPet
-        width: parent.width
-        spacing: Style.spacing.md
+        Row {
+            visible: root.isPet
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            y: 8
+            spacing: 4
 
-        Repeater {
-            model: [
-                { need: "hunger", deck: "care", icon: "󰩰", labelKey: "needs.hunger" },
-                { need: "cleanliness", deck: "care", icon: "󰦠", labelKey: "needs.cleanliness" },
-                { need: "attention", deck: "play", icon: "󰏩", labelKey: "needs.attention" }
-            ]
             Ui.Button {
-                required property var modelData
-                readonly property bool wished: root.hasNeed(modelData.need)
-                width: Style.space(28)
-                height: Style.space(24)
-                horizontalPadding: 0
-                verticalPadding: 0
-                iconText: modelData.icon
-                iconSize: Style.font.iconSmall
-                bordered: wished
-                selected: wished
-                focusable: true
-                foreground: wished ? root.contentAccent : root.contentMuted
+                width: 26; height: 24
+                horizontalPadding: 0; verticalPadding: 0
+                iconText: root.lightingStyle === "night" ? "󰖔" : "󰖨"
+                iconSize: Style.font.caption
+                background: Qt.rgba(0.08, 0.08, 0.11, 0.56)
+                foreground: "#f5efe6"
                 accent: root.contentAccent
-                tooltipText: strings.t(modelData.labelKey)
-                Accessible.name: strings.t(modelData.labelKey)
-                onClicked: root.selectDeck(modelData.deck)
+                enabled: !root.service?.busy
+                tooltipText: strings.t("room.light_tip").arg(root.roomStyle.label)
+                onClicked: if (root.service) root.service.care(["room"])
+            }
+
+            Ui.Button {
+                width: 26; height: 24
+                horizontalPadding: 0; verticalPadding: 0
+                iconText: root.pet?.sleeping ? "󰖨" : "󰤄"
+                iconSize: Style.font.caption
+                background: Qt.rgba(0.08, 0.08, 0.11, 0.56)
+                foreground: "#f5efe6"
+                accent: root.contentAccent
+                enabled: !root.service?.busy
+                tooltipText: root.pet?.sleeping ? strings.t("room.wake_tip") : strings.t("room.sleep_tip")
+                onClicked: if (root.service) root.service.care([root.pet?.sleeping ? "wake" : "sleep"])
             }
         }
 
-        Text {
-            readonly property int openCount: root.pet?.calls ? root.pet.calls.length : 0
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(0, parent.width - 3 * Style.space(28) - 3 * parent.spacing)
-            text: openCount > 0
-                ? strings.tn("needs.waiting", openCount).arg(Commons.I18n.formatNumber(openCount))
-                : strings.t("needs.settled")
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            color: openCount > 0 ? root.contentForeground : root.contentMuted
-            font.family: Style.font.family
-            font.pixelSize: Style.font.bodySmall
+        // Gentle floating wish pill (ONLY appears when Biscuit actually has a cozy wish!)
+        Ui.Button {
+            readonly property var wish: root.isPet ? root.firstWish() : null
+            visible: wish !== null
+            x: 8
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 8
+            height: 24
+            horizontalPadding: 8; verticalPadding: 0
+            iconText: wish ? wish.icon : ""
+            iconSize: Style.font.caption
+            text: wish ? wish.label : ""
+            fontSize: Style.font.caption
+            background: Qt.rgba(0.08, 0.08, 0.11, 0.64)
+            foreground: "#f5efe6"
+            accent: root.contentAccent
+            enabled: !root.service?.busy
+            tooltipText: wish ? wish.label : ""
+            onClicked: {
+                if (wish && root.service) root.service.care([wish.action])
+            }
         }
     }
 
-    // Cozy Bond & Mood strip (warm, readable, non-spreadsheet)
-    Column {
-        visible: root.isPet && root.pet !== null
+    // 1-Click Family Member Strip (shown only when 2+ members live in this house!)
+    Row {
+        visible: !root.isOnboarding && root.houseRoster.length > 1
         width: parent.width
         spacing: Style.spacing.sm
 
-        Row {
-            width: parent.width
-            Text {
-                width: Math.floor(parent.width * 0.65)
-                text: "󰋑 " + strings.t("bond.label").arg(root.pet?.bond?.tier ?? "")
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: root.contentForeground
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-            }
-            Text {
-                width: parent.width - Math.floor(parent.width * 0.65)
-                horizontalAlignment: Text.AlignRight
-                text: Commons.I18n.formatNumber(Math.round(root.pet?.bond?.value ?? 0)) + "%"
-                textFormat: Text.PlainText
-                color: root.contentMuted
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
+        Repeater {
+            model: root.houseRoster
+            Ui.Button {
+                required property var modelData
+                readonly property bool isCurrent: Boolean(root.pet && root.pet.id === modelData.id)
+                width: Math.floor((parent.width - (root.houseRoster.length - 1) * parent.spacing) / root.houseRoster.length)
+                height: Style.space(26)
+                iconText: modelData.kind === "egg" ? "󰪰" : (modelData.sleeping ? "󰤄" : "󰏩")
+                iconSize: Style.font.caption
+                text: modelData.kind === "egg" ? (modelData.hatched ? strings.t("egg.chip_ready") : strings.t("egg.chip")) : modelData.name
+                fontSize: Style.font.caption
+                bordered: true; focusable: true
+                selected: isCurrent
+                horizontalPadding: Style.spacing.sm
+                enabled: !root.service?.busy
+                foreground: root.contentForeground
+                accent: root.contentAccent
+                onClicked: if (root.service && !isCurrent) root.service.requestPetSelection(modelData.id)
             }
         }
+    }
 
-        Row {
-            width: parent.width
+    // 3. Warm Speech Card + Single Compact Bond / Buttons Row
+    Ui.BorderSurface {
+        width: parent.width
+        implicitHeight: speechCol.implicitHeight + Style.spacing.lg * 2
+        radius: Style.cornerRadius
+        color: Style.normalFillFor(root.contentForeground, root.contentAccent)
+        borderSpec: Border.flat(Util.alpha(root.contentForeground, 0.12), 1)
+
+        Column {
+            id: speechCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: Style.spacing.lg
             spacing: Style.spacing.md
-            Repeater {
-                model: [
-                    { label: strings.t("meter.full"), value: Math.max(0, 100 - (root.pet?.needs?.hunger ?? 0)) },
-                    { label: strings.t("meter.energy"), value: root.pet?.needs?.energy ?? 0 },
-                    { label: strings.t("meter.joy"), value: root.pet?.needs?.happiness ?? 0 }
-                ]
-                Column {
-                    required property var modelData
-                    width: Math.floor((parent.width - 2 * parent.spacing) / 3)
-                    spacing: 2
+
+            Text {
+                width: parent.width
+                text: root.service?.error || root.service?.feedback || root.pet?.line || strings.t("status.fallback")
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                color: root.service?.error ? root.contentUrgent : root.contentForeground
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+            }
+
+            // Sleek Bond bar + Button count (replaces 3-meter dashboard!)
+            Row {
+                visible: root.isPet && root.pet !== null
+                width: parent.width
+                spacing: Style.spacing.md
+
+                Row {
+                    width: Math.floor(parent.width * 0.68)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.spacing.sm
+
                     Text {
-                        text: modelData.label
+                        text: "󰋑"
                         textFormat: Text.PlainText
-                        color: root.contentMuted
+                        color: root.contentAccent
                         font.family: Style.font.family
                         font.pixelSize: Style.font.caption
                     }
+
                     Rectangle {
-                        width: parent.width
-                        height: 4
-                        radius: 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(40, parent.width - 22)
+                        height: 5; radius: 3
                         color: Util.alpha(root.contentForeground, 0.14)
                         Rectangle {
-                            width: Math.max(2, Math.round(parent.width * Math.max(0, Math.min(100, modelData.value)) / 100))
-                            height: parent.height
-                            radius: 2
+                            width: Math.max(4, Math.round(parent.width * Math.max(0, Math.min(100, root.pet?.bond?.value ?? 0)) / 100))
+                            height: parent.height; radius: 3
                             color: root.contentAccent
-                            Behavior on width { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
+                            Behavior on width { NumberAnimation { duration: Style.duration(200); easing.type: Easing.OutCubic } }
                         }
                     }
+                }
+
+                Text {
+                    width: parent.width - Math.floor(parent.width * 0.68) - parent.spacing
+                    anchors.verticalCenter: parent.verticalCenter
+                    horizontalAlignment: Text.AlignRight
+                    text: "● " + strings.tn("buttons.count", root.totalButtons).arg(Commons.I18n.formatNumber(root.totalButtons))
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: root.contentMuted
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
                 }
             }
         }
     }
 
-    Text {
-        visible: root.roster.length > 1 && root.pet !== null
-        text: root.roster.length > 0 && root.pet
-            ? strings.t("roster.count")
-                .arg(Commons.I18n.formatNumber(root.roster.findIndex(member => member.id === root.pet.id) + 1))
-                .arg(Commons.I18n.formatNumber(root.roster.length))
-            : ""
-        textFormat: Text.PlainText
-        color: root.contentMuted
-        font.family: Style.font.family
-        font.pixelSize: Style.font.bodySmall
+    // First-Run Cozy Onboarding Walkthrough (shown on a brand-new save!)
+    Column {
+        visible: root.isOnboarding
+        width: parent.width
+        spacing: Style.spacing.md
+
+        Text {
+            width: parent.width
+            text: strings.t("onboarding.pick_breed")
+            textFormat: Text.PlainText
+            color: root.contentMuted
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
+        }
+
+        Grid {
+            width: parent.width
+            columns: 3
+            spacing: Style.spacing.sm
+            Repeater {
+                model: [
+                    { id: "dog",      label: "Beagle" },
+                    { id: "labrador", label: "Labrador" },
+                    { id: "golden",   label: "Golden" },
+                    { id: "poodle",   label: "Poodle" },
+                    { id: "pug",      label: "Pug" },
+                    { id: "cat",      label: "Cat" }
+                ]
+                Ui.Button {
+                    required property var modelData
+                    width: Math.floor((parent.width - 2 * parent.spacing) / 3)
+                    height: Style.space(30)
+                    text: modelData.label
+                    fontSize: Style.font.bodySmall
+                    bordered: true; focusable: true
+                    selected: root.onboardingSpecies === modelData.id
+                    foreground: root.contentForeground
+                    accent: root.contentAccent
+                    onClicked: root.onboardingSpecies = modelData.id
+                }
+            }
+        }
+
+        Ui.TextField {
+            id: startNameField
+            width: parent.width
+            placeholderText: strings.t("onboarding.name_placeholder")
+            maximumLength: 40
+            foreground: root.contentForeground
+            accent: root.contentAccent
+            Accessible.name: strings.t("onboarding.name_placeholder")
+            onAccepted: if (!root.service?.busy) root.service.requestStartPet(root.onboardingSpecies, text || "Biscuit")
+        }
+
+        Ui.Button {
+            width: parent.width
+            height: root.controlHeight
+            iconText: "󰋑"
+            text: strings.t("onboarding.welcome")
+            bordered: true; focusable: true
+            selected: true
+            enabled: !root.service?.busy
+            opacity: enabled ? 1.0 : 0.45
+            foreground: root.contentForeground
+            accent: root.contentAccent
+            onClicked: root.service.requestStartPet(root.onboardingSpecies, startNameField.text || "Biscuit")
+        }
     }
 
-    // Egg panel
+    // Egg panel (shown cleanly when an egg is selected)
     Column {
         width: parent.width
         spacing: Style.spacing.lg
@@ -550,222 +822,263 @@ Column {
         }
     }
 
-    // Pet metadata
-    Text {
-        readonly property real ageDays: root.pet ? root.pet.age_days : 0
-        visible: root.isPet && root.pet !== null
-        text: root.pet
-            ? strings.tn("meta.summary", Math.round(ageDays))
-                .arg(root.pet.personality)
-                .arg(root.pet.stage)
-                .arg(Commons.I18n.formatNumber(ageDays, 1))
-            : ""
-        textFormat: Text.PlainText
-        color: root.contentMuted
-        font.family: Style.font.family
-        font.pixelSize: Style.font.bodySmall
+    // Harmony Nest Banner (appears only when a house pair is ready to breed!)
+    Ui.BorderSurface {
+        readonly property var br: root.pet?.breeding ?? null
+        visible: root.isPet && Boolean(br && br.ready)
+        width: parent.width
+        implicitHeight: harmonyRow.implicitHeight + Style.spacing.lg * 2
+        radius: Style.cornerRadius
+        color: Style.selectedFillFor(root.contentForeground, root.contentAccent)
+        borderSpec: Border.flat(root.contentAccent, 1)
+
+        Row {
+            id: harmonyRow
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: Style.spacing.lg
+            spacing: Style.spacing.md
+
+            Text {
+                readonly property var br: root.pet?.breeding ?? null
+                width: Math.max(0, parent.width - welcomeNestBtn.width - parent.spacing)
+                anchors.verticalCenter: parent.verticalCenter
+                wrapMode: Text.WordWrap
+                text: br && br.pair && br.pair.length === 2
+                    ? strings.t("breeding.banner")
+                        .arg(br.pair[0].name)
+                        .arg(br.pair[1].name)
+                        .arg(Commons.I18n.formatNumber(br.harmony))
+                    : ""
+                textFormat: Text.PlainText
+                color: root.contentForeground
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+            }
+
+            Ui.Button {
+                id: welcomeNestBtn
+                anchors.verticalCenter: parent.verticalCenter
+                height: Style.space(28)
+                iconText: "󰪰"
+                text: strings.t("breeding.welcome_nest")
+                bordered: true
+                focusable: true
+                enabled: !root.service?.busy
+                foreground: root.contentForeground
+                accent: root.contentAccent
+                onClicked: root.service.requestBreed()
+            }
+        }
     }
 
-    // Command decks
-    Grid {
+    // 4. Just 3 Clean Tabs (Hangout · Home · Family)
+    Row {
         visible: root.isPet
         width: parent.width
-        columns: 4
         spacing: Style.spacing.md
 
         Repeater {
             model: [
-                { id: "care", icon: "󰋑", labelKey: "deck.care" },
-                { id: "play", icon: "󰏩", labelKey: "deck.play" },
-                { id: "rest", icon: "󰖔", labelKey: "deck.rest" },
-                { id: "hearth", icon: "󰋜", labelKey: "deck.home" }
+                { id: "hangout", icon: "󰏩", labelKey: "tab.hangout" },
+                { id: "home",    icon: "󰁶", labelKey: "tab.home" },
+                { id: "family",  icon: "󰋜", labelKey: "tab.family" }
             ]
             Ui.Button {
                 required property var modelData
-                width: Math.floor((root.width - 3 * parent.spacing) / 4)
+                width: Math.floor((parent.width - 2 * parent.spacing) / 3)
                 height: root.controlHeight
                 iconText: modelData.icon
                 text: strings.t(modelData.labelKey)
-                selected: root.actionDeck === modelData.id
+                selected: root.activeTab === modelData.id
                 bordered: true
                 focusable: true
-                horizontalPadding: Style.spacing.md
                 foreground: root.contentForeground
                 accent: root.contentAccent
-                onClicked: root.selectDeck(modelData.id)
-            }
-        }
-    }
-
-    // Active deck actions
-    Grid {
-        visible: root.isPet
-        width: parent.width
-        columns: 3
-        spacing: Style.spacing.md
-
-        readonly property var commands: root.actionDeck === "care" ? [
-            { id: "feed", icon: "󰩰", label: strings.t("action.feed") },
-            { id: "treats", icon: "󰂹", label: strings.t("action.treats"), active: root.showTreats },
-            { id: "clean", icon: "󰦠", label: strings.t("action.clean") }
-        ] : root.actionDeck === "play" ? [
-            { id: "pet", icon: "󱃱", label: strings.t("action.pet") },
-            { id: "play", icon: "󰔇", label: strings.t("action.play") },
-            { id: "roam", icon: "󰩄", label: root.pet?.settings?.roaming ? strings.t("action.roaming") : strings.t("action.roam"),
-              active: Boolean(root.pet?.settings?.roaming) },
-            { id: "toss", icon: "󰁜", label: strings.t("action.toss"), disabled: Boolean(root.pet?.sleeping) },
-            { id: "drop_treat", icon: "󰂹", label: strings.t("action.drop_treat"), disabled: Boolean(root.pet?.sleeping) },
-            { id: "train", icon: "󱕅", label: root.pet?.trick
-                ? strings.t("action.trick_show").arg(root.pet.trick)
-                : strings.t("action.trick_practice").arg(Commons.I18n.formatNumber(root.pet?.training || 0)) }
-        ] : root.actionDeck === "rest" ? [
-            { id: root.pet?.sleeping ? "wake" : "sleep", icon: root.pet?.sleeping ? "󰖨" : "󰤄",
-              label: root.pet?.sleeping ? strings.t("action.wake") : strings.t("action.sleep") }
-        ] : [
-            { id: "room", icon: "󰋜", label: strings.t("action.room").arg(root.roomStyle.label) },
-            { id: "inventory", icon: "󰁶", label: strings.t("action.inventory").arg(Commons.I18n.formatNumber(root.totalButtons)), active: root.showInventory },
-            { id: "houses", icon: "󰋜", label: strings.t("action.houses"), active: root.showHouses },
-            { id: "codex", icon: "󱉟", label: strings.t("action.codex"), active: root.showCodex },
-            { id: "history", icon: "󰋚", label: strings.t("action.history"), active: root.showHistory },
-            { id: "adopt", icon: "󰪰", label: strings.t("action.adopt_drawer"), active: root.showAdopt },
-            { id: "quiet", icon: root.pet?.settings?.notifications ? "󰂛" : "󰂚",
-              label: root.pet?.settings?.notifications ? strings.t("action.quiet") : strings.t("action.notices") },
-            { id: "roam_family", icon: "󰩃", label: root.pet?.settings?.roam_family ? strings.t("action.family_roam_on") : strings.t("action.family_roam"),
-              active: Boolean(root.pet?.settings?.roam_family),
-              disabled: root.houseRoster.filter(m => m.kind === "pet").length < 2 }
-        ]
-
-        Repeater {
-            model: parent.commands
-            Ui.Button {
-                required property var modelData
-                width: Math.floor((root.width - 2 * parent.spacing) / 3)
-                height: root.controlHeight
-                iconText: modelData.icon
-                text: modelData.label
-                bordered: true
-                focusable: true
-                selected: Boolean(modelData.active)
-                visible: modelData.id !== "adopt" || (root.house ? root.house.member_count < root.house.capacity : true)
-                enabled: root.pet !== null && !root.service?.busy && !Boolean(modelData.disabled)
-                opacity: enabled ? 1.0 : 0.45
-                horizontalPadding: Style.spacing.md
-                foreground: root.contentForeground
-                accent: root.contentAccent
-                onClicked: root.runDeckAction(modelData.id)
-            }
-        }
-    }
-
-    // Cozy Treat Pantry drawer
-    Column {
-        visible: !root.isEgg && root.actionDeck === "care" && root.showTreats
-        width: parent.width
-        spacing: Style.spacing.md
-
-        Row {
-            width: parent.width
-            Text {
-                width: Math.floor(parent.width * 0.5)
-                text: strings.t("treats.title")
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: root.contentMuted
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-            }
-            Text {
-                readonly property string fav: root.pet?.preferences?.favorite_treat ?? ""
-                width: parent.width - Math.floor(parent.width * 0.5)
-                horizontalAlignment: Text.AlignRight
-                text: fav !== "" ? strings.t("treats.hint_known").arg(root.treatLabel(fav)) : strings.t("treats.hint_unknown")
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: fav !== "" ? root.contentAccent : root.contentMuted
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-            }
-        }
-
-        Grid {
-            width: parent.width
-            columns: 3
-            spacing: Style.spacing.md
-
-            Repeater {
-                model: [
-                    { id: "biscuit", icon: "󰆘", shortLabel: "Biscuit" },
-                    { id: "salmon",  icon: "󰩰", shortLabel: "Salmon" },
-                    { id: "bone",    icon: "󰂹", shortLabel: "Bone" },
-                    { id: "berry",   icon: "󰋑", shortLabel: "Berry" },
-                    { id: "cheese",  icon: "󰓎", shortLabel: "Cheese" },
-                    { id: "catnip",  icon: "󱕅", shortLabel: "Mint" }
-                ]
-                Ui.Button {
-                    required property var modelData
-                    readonly property bool isFavorite: Boolean(root.pet?.preferences?.favorite_treat === modelData.id)
-                    width: Math.floor((root.width - 2 * parent.spacing) / 3)
-                    height: Style.space(32)
-                    iconText: modelData.icon
-                    text: modelData.shortLabel + (isFavorite ? " ★" : "")
-                    tooltipText: isFavorite ? strings.t("treats.favorite_tip") : root.treatLabel(modelData.id)
-                    bordered: true
-                    focusable: true
-                    selected: isFavorite
-                    horizontalPadding: Style.spacing.md
-                    enabled: root.pet !== null && !root.service?.busy && !Boolean(root.pet?.sleeping)
-                    opacity: enabled ? 1.0 : 0.45
-                    foreground: root.contentForeground
-                    accent: root.contentAccent
-                    onClicked: root.service.requestTreat(modelData.id)
+                onClicked: {
+                    root.activeTab = modelData.id
+                    if (modelData.id !== "hangout") root.showTreats = false
                 }
             }
         }
     }
 
-    // Inventory drawer
+    // --- TAB 1: HANGOUT (Everything you do 95% of the time in 1 calm view!) ---
     Column {
-        visible: !root.isEgg && root.actionDeck === "hearth" && root.showInventory
+        visible: root.isPet && root.activeTab === "hangout"
         width: parent.width
         spacing: Style.spacing.md
 
-        Row {
+        Grid {
             width: parent.width
-            Text {
-                width: Math.floor(parent.width * 0.55)
-                text: strings.t("inventory.title")
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: root.contentMuted
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
+            columns: 2
+            spacing: Style.spacing.md
+
+            Ui.Button {
+                width: Math.floor((parent.width - parent.spacing) / 2)
+                height: root.controlHeight
+                iconText: "󰩰"
+                text: strings.t("action.feed")
+                bordered: true; focusable: true
+                enabled: root.pet !== null && !root.service?.busy && !Boolean(root.pet?.sleeping)
+                opacity: enabled ? 1.0 : 0.45
+                foreground: root.contentForeground; accent: root.contentAccent
+                onClicked: root.service.care(["feed"])
             }
-            Text {
-                readonly property int buttonCount: root.pet?.inventory?.buttons || 0
-                width: parent.width - Math.floor(parent.width * 0.55)
-                horizontalAlignment: Text.AlignRight
-                text: strings.tn("inventory.buttons", buttonCount).arg(Commons.I18n.formatNumber(buttonCount))
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: root.contentMuted
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
+            Ui.Button {
+                width: Math.floor((parent.width - parent.spacing) / 2)
+                height: root.controlHeight
+                iconText: "󰂹"
+                text: strings.t("action.treats")
+                selected: root.showTreats
+                bordered: true; focusable: true
+                enabled: root.pet !== null && !Boolean(root.pet?.sleeping)
+                opacity: enabled ? 1.0 : 0.45
+                foreground: root.contentForeground; accent: root.contentAccent
+                onClicked: root.showTreats = !root.showTreats
             }
+            Ui.Button {
+                width: Math.floor((parent.width - parent.spacing) / 2)
+                height: root.controlHeight
+                iconText: "󰔇"
+                text: strings.t("action.play")
+                bordered: true; focusable: true
+                enabled: root.pet !== null && !root.service?.busy && !Boolean(root.pet?.sleeping)
+                opacity: enabled ? 1.0 : 0.45
+                foreground: root.contentForeground; accent: root.contentAccent
+                onClicked: root.service.care(["play"])
+            }
+            Ui.Button {
+                width: Math.floor((parent.width - parent.spacing) / 2)
+                height: root.controlHeight
+                iconText: "󰦠"
+                text: strings.t("action.clean")
+                bordered: true; focusable: true
+                enabled: root.pet !== null && !root.service?.busy
+                opacity: enabled ? 1.0 : 0.45
+                foreground: root.contentForeground; accent: root.contentAccent
+                onClicked: root.service.care(["clean"])
+            }
+            Ui.Button {
+                width: Math.floor((parent.width - parent.spacing) / 2)
+                height: root.controlHeight
+                iconText: "󰁜"
+                text: strings.t("action.toss")
+                bordered: true; focusable: true
+                enabled: root.pet !== null && !Boolean(root.pet?.sleeping)
+                opacity: enabled ? 1.0 : 0.45
+                foreground: root.contentForeground; accent: root.contentAccent
+                onClicked: root.service.requestDesktopToss()
+            }
+            Ui.Button {
+                width: Math.floor((parent.width - parent.spacing) / 2)
+                height: root.controlHeight
+                iconText: "󱕅"
+                text: root.pet?.trick
+                    ? strings.t("action.trick_show").arg(root.pet.trick)
+                    : strings.t("action.trick_practice").arg(Commons.I18n.formatNumber(root.pet?.training || 0))
+                bordered: true; focusable: true
+                enabled: root.pet !== null && !root.service?.busy && !Boolean(root.pet?.sleeping)
+                opacity: enabled ? 1.0 : 0.45
+                foreground: root.contentForeground; accent: root.contentAccent
+                onClicked: root.service.care(["train"])
+            }
+        }
+
+        // Cozy Treat Pantry (opens cleanly right below when Treats is toggled)
+        Column {
+            visible: root.showTreats
+            width: parent.width
+            spacing: Style.spacing.sm
+
+            Row {
+                width: parent.width
+                Text {
+                    width: Math.floor(parent.width * 0.45)
+                    text: strings.t("treats.title")
+                    textFormat: Text.PlainText
+                    color: root.contentMuted
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                }
+                Text {
+                    readonly property string fav: root.pet?.preferences?.favorite_treat ?? ""
+                    width: parent.width - Math.floor(parent.width * 0.45)
+                    horizontalAlignment: Text.AlignRight
+                    text: fav !== "" ? strings.t("treats.hint_known").arg(root.treatLabel(fav)) : strings.t("treats.hint_unknown")
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: fav !== "" ? root.contentAccent : root.contentMuted
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                }
+            }
+
+            Grid {
+                width: parent.width
+                columns: 3
+                spacing: Style.spacing.sm
+                Repeater {
+                    model: [
+                        { id: "biscuit", icon: "󰆘", shortLabel: "Biscuit" },
+                        { id: "salmon",  icon: "󰩰", shortLabel: "Salmon" },
+                        { id: "bone",    icon: "󰂹", shortLabel: "Bone" },
+                        { id: "berry",   icon: "󰋑", shortLabel: "Berry" },
+                        { id: "cheese",  icon: "󰓎", shortLabel: "Cheese" },
+                        { id: "catnip",  icon: "󱕅", shortLabel: "Mint" }
+                    ]
+                    Ui.Button {
+                        required property var modelData
+                        readonly property bool isFavorite: Boolean(root.pet?.preferences?.favorite_treat === modelData.id)
+                        width: Math.floor((parent.width - 2 * parent.spacing) / 3)
+                        height: Style.space(30)
+                        iconText: modelData.icon
+                        iconSize: Style.font.iconSmall
+                        text: modelData.shortLabel + (isFavorite ? " ★" : "")
+                        fontSize: Style.font.bodySmall
+                        tooltipText: isFavorite ? strings.t("treats.favorite_tip") : root.treatLabel(modelData.id)
+                        bordered: true; focusable: true
+                        selected: isFavorite
+                        horizontalPadding: Style.spacing.sm
+                        enabled: root.pet !== null && !root.service?.busy && !Boolean(root.pet?.sleeping)
+                        opacity: enabled ? 1.0 : 0.45
+                        foreground: root.contentForeground; accent: root.contentAccent
+                        onClicked: root.service.requestTreat(modelData.id)
+                    }
+                }
+            }
+        }
+    }
+
+    // --- TAB 2: HOME (Direct Toy & Decor Bag + Family Stroll + Memories!) ---
+    Column {
+        visible: root.isPet && root.activeTab === "home"
+        width: parent.width
+        spacing: Style.spacing.md
+
+        Text {
+            width: parent.width
+            text: strings.t("inventory.title")
+            textFormat: Text.PlainText
+            color: root.contentMuted
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
         }
 
         Grid {
             width: parent.width
             columns: 3
-            spacing: Style.spacing.md
+            spacing: Style.spacing.sm
 
             Repeater {
                 model: [
-                    { id: "ball", kind: "toy", icon: "󰔇" },
-                    { id: "rope", kind: "toy", icon: "󱋿" },
-                    { id: "bell", kind: "toy", icon: "󰂚" },
+                    { id: "ball",    kind: "toy",       icon: "󰔇" },
+                    { id: "rope",    kind: "toy",       icon: "󱋿" },
+                    { id: "bell",    kind: "toy",       icon: "󰂚" },
                     { id: "cushion", kind: "furniture", icon: "󰒹" },
-                    { id: "shelf", kind: "furniture", icon: "󱉟" },
-                    { id: "stool", kind: "furniture", icon: "󱥝" }
+                    { id: "shelf",   kind: "furniture", icon: "󱉟" },
+                    { id: "stool",   kind: "furniture", icon: "󱥝" }
                 ]
                 Ui.Button {
                     required property var modelData
@@ -778,261 +1091,328 @@ Column {
                         ? root.pet?.inventory?.selected === modelData.id
                         : (root.pet?.room?.placed && root.pet.room.placed.indexOf(modelData.id) >= 0))
                     readonly property bool isFavToy: Boolean(toy && root.pet?.preferences?.favorite_toy === modelData.id)
-                    width: Math.floor((root.width - 2 * parent.spacing) / 3)
-                    height: Style.space(34)
+                    width: Math.floor((parent.width - 2 * parent.spacing) / 3)
+                    height: Style.space(32)
                     iconText: modelData.icon
+                    iconSize: Style.font.iconSmall
                     text: owned
                         ? (itemInfo.label + (isFavToy ? " ★" : (active ? " ✓" : "")))
                         : (itemInfo.label + " · " + Commons.I18n.formatNumber(itemInfo.price))
+                    fontSize: Style.font.bodySmall
                     tooltipText: owned
                         ? (active ? strings.t(toy ? "inventory.equipped" : "inventory.placed") : strings.t("inventory.owned"))
                         : strings.tn("inventory.price", itemInfo.price).arg(Commons.I18n.formatNumber(itemInfo.price))
-                    bordered: true
-                    focusable: true
+                    bordered: true; focusable: true
                     selected: active
-                    horizontalPadding: Style.spacing.md
+                    horizontalPadding: Style.spacing.sm
                     enabled: root.pet !== null && !root.service?.busy && (owned || (root.pet?.inventory?.buttons || 0) >= itemInfo.price)
                     opacity: enabled ? 1.0 : 0.45
-                    foreground: root.contentForeground
-                    accent: root.contentAccent
+                    foreground: root.contentForeground; accent: root.contentAccent
                     onClicked: root.service.care([owned ? (toy ? "select" : "place") : "buy", modelData.id])
                 }
             }
         }
-    }
-
-    // Coat & Breed Codex drawer
-    Column {
-        visible: !root.isEgg && root.actionDeck === "hearth" && root.showCodex
-        width: parent.width
-        spacing: Style.spacing.sm
-
-        Text {
-            width: parent.width
-            text: strings.t("codex.title")
-            textFormat: Text.PlainText
-            color: root.contentMuted
-            font.family: Style.font.family
-            font.pixelSize: Style.font.bodySmall
-        }
-
-        Text {
-            readonly property var coat: root.pet?.coat ?? null
-            width: parent.width
-            wrapMode: Text.WordWrap
-            text: coat
-                ? (coat.label + " · " + coat.pattern + " · " + coat.rarity + (coat.shimmer ? " ✦" : ""))
-                : ""
-            textFormat: Text.PlainText
-            color: root.contentForeground
-            font.family: Style.font.family
-            font.pixelSize: Style.font.body
-            font.bold: true
-        }
-
-        Text {
-            readonly property var coat: root.pet?.coat ?? null
-            readonly property string carrierText: {
-                if (!coat) return ""
-                const parts = []
-                if (coat.carrier_coat) parts.push(coat.carrier_coat)
-                if (coat.carrier_pattern) parts.push(coat.carrier_pattern)
-                return parts.join(" · ")
-            }
-            visible: carrierText !== ""
-            width: parent.width
-            wrapMode: Text.WordWrap
-            text: strings.t("codex.carries").arg(carrierText)
-            textFormat: Text.PlainText
-            color: root.contentAccent
-            font.family: Style.font.family
-            font.pixelSize: Style.font.bodySmall
-        }
-
-        Text {
-            readonly property var cx: root.pet?.codex ?? null
-            width: parent.width
-            wrapMode: Text.WordWrap
-            text: cx
-                ? strings.t("codex.progress")
-                    .arg(Commons.I18n.formatNumber(cx.species.length))
-                    .arg(Commons.I18n.formatNumber(cx.total_species))
-                    .arg(Commons.I18n.formatNumber(cx.coats.length))
-                    .arg(Commons.I18n.formatNumber(cx.patterns.length))
-                    .arg(Commons.I18n.formatNumber(cx.total_patterns))
-                : ""
-            textFormat: Text.PlainText
-            color: root.contentMuted
-            font.family: Style.font.family
-            font.pixelSize: Style.font.bodySmall
-        }
-    }
-
-    // Themed Houses drawer (visit, unlock, or move active pet)
-    Column {
-        visible: root.showHouses && root.houses.length > 0
-        width: parent.width
-        spacing: Style.spacing.md
 
         Row {
             width: parent.width
-            Text {
-                width: Math.floor(parent.width * 0.55)
-                text: strings.t("houses.title")
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: root.contentMuted
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-            }
-            Text {
-                width: parent.width - Math.floor(parent.width * 0.55)
-                horizontalAlignment: Text.AlignRight
-                text: strings.tn("inventory.buttons", root.totalButtons).arg(Commons.I18n.formatNumber(root.totalButtons))
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: root.contentMuted
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-            }
-        }
-
-        Repeater {
-            model: root.houses
-            Row {
-                required property var modelData
-                readonly property bool isCurrent: Boolean(root.house && root.house.id === modelData.id)
-                readonly property bool canMoveHere: Boolean(root.isPet && modelData.unlocked && !isCurrent && modelData.member_count < modelData.capacity)
-                width: parent.width
-                spacing: Style.spacing.sm
-
-                Ui.Button {
-                    width: canMoveHere ? Math.floor(parent.width * 0.68) : parent.width
-                    height: Style.space(30)
-                    iconText: modelData.unlocked ? "󰋜" : "󰌾"
-                    text: modelData.unlocked
-                        ? (modelData.label + " (" + Commons.I18n.formatNumber(modelData.member_count) + "/" + Commons.I18n.formatNumber(modelData.capacity) + ")")
-                        : (modelData.label + " · " + Commons.I18n.formatNumber(modelData.price))
-                    bordered: true
-                    focusable: true
-                    selected: isCurrent
-                    enabled: !root.service?.busy && (modelData.unlocked || root.totalButtons >= modelData.price)
-                    opacity: enabled ? 1.0 : 0.45
-                    foreground: root.contentForeground
-                    accent: root.contentAccent
-                    onClicked: {
-                        if (modelData.unlocked) root.service.requestHouseSelection(modelData.id)
-                        else root.service.requestHouseUnlock(modelData.id)
-                    }
-                }
-
-                Ui.Button {
-                    visible: canMoveHere
-                    width: parent.width - Math.floor(parent.width * 0.68) - parent.spacing
-                    height: Style.space(30)
-                    text: strings.t("houses.move_here")
-                    bordered: true
-                    focusable: true
-                    enabled: !root.service?.busy
-                    foreground: root.contentForeground
-                    accent: root.contentAccent
-                    onClicked: root.service.requestMovePet(modelData.id)
-                }
-            }
-        }
-    }
-
-    // Species & Mystery Egg adoption drawer (shown in Home->Adopt OR automatically in an empty house!)
-    Column {
-        visible: (root.isEmptyHouse && !root.showHouses) || (root.isPet && root.actionDeck === "hearth" && root.showAdopt && (root.house ? root.house.member_count < root.house.capacity : true))
-        width: parent.width
-        spacing: Style.spacing.md
-
-        Row {
-            width: parent.width
-            Text {
-                width: Math.floor(parent.width * 0.55)
-                text: strings.t("adopt.title")
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: root.contentMuted
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-            }
-            Text {
-                width: parent.width - Math.floor(parent.width * 0.55)
-                horizontalAlignment: Text.AlignRight
-                text: strings.tn("inventory.buttons", root.totalButtons).arg(Commons.I18n.formatNumber(root.totalButtons))
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: root.contentMuted
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-            }
-        }
-
-        Ui.Button {
-            width: parent.width
-            height: root.controlHeight
-            iconText: "󰪰"
-            text: strings.t("adopt.mystery").arg(Commons.I18n.formatNumber(6))
-            bordered: true
-            focusable: true
-            enabled: root.pet !== null && !root.service?.busy && root.totalButtons >= 6
-            opacity: enabled ? 1.0 : 0.45
-            foreground: root.contentForeground
-            accent: root.contentAccent
-            onClicked: root.service.requestAdoption("random")
-        }
-
-        Grid {
-            width: parent.width
-            columns: 3
             spacing: Style.spacing.md
+
+            Ui.Button {
+                readonly property bool hasMulti: root.houseRoster.filter(m => m.kind === "pet").length >= 2
+                width: Math.floor((parent.width - parent.spacing) / 2)
+                height: Style.space(30)
+                iconText: "󰩃"
+                text: root.pet?.settings?.roam_family ? strings.t("action.family_roam_on") : strings.t("action.family_roam")
+                fontSize: Style.font.bodySmall
+                selected: Boolean(root.pet?.settings?.roam_family)
+                bordered: true; focusable: true
+                enabled: hasMulti && !root.service?.busy
+                opacity: enabled ? 1.0 : 0.45
+                foreground: root.contentForeground; accent: root.contentAccent
+                onClicked: root.service.requestRoamFamily("toggle")
+            }
+
+            Ui.Button {
+                width: Math.floor((parent.width - parent.spacing) / 2)
+                height: Style.space(30)
+                iconText: "󰋚"
+                text: strings.t("action.memories")
+                fontSize: Style.font.bodySmall
+                selected: root.showMemories
+                bordered: true; focusable: true
+                foreground: root.contentForeground; accent: root.contentAccent
+                onClicked: root.showMemories = !root.showMemories
+            }
+        }
+
+        Column {
+            visible: root.showMemories
+            width: parent.width
+            spacing: Style.spacing.xs
+            Repeater {
+                model: root.showMemories && root.pet && root.pet.history ? root.pet.history.slice(0, 4) : []
+                Text {
+                    required property var modelData
+                    width: parent.width
+                    text: root.formatMemoryTime(modelData.at) + " · " + modelData.message
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    color: root.contentMuted
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                }
+            }
+        }
+    }
+
+    // --- TAB 3: FAMILY (Houses · Adopt · Coat Codex & Family Tree) ---
+    Column {
+        visible: root.isEmptyHouse || (root.isPet && root.activeTab === "family")
+        width: parent.width
+        spacing: Style.spacing.md
+
+        // Sub-navigation pills (clean 3-way switch)
+        Row {
+            width: parent.width
+            spacing: Style.spacing.sm
             Repeater {
                 model: [
-                    { id: "dog", label: "Beagle" },
-                    { id: "labrador", label: "Labrador" },
-                    { id: "golden", label: "Golden" },
-                    { id: "poodle", label: "Poodle" },
-                    { id: "pug", label: "Pug" },
-                    { id: "cat", label: "Cat" }
+                    { id: "houses", labelKey: "family.houses" },
+                    { id: "adopt",  labelKey: "family.adopt" },
+                    { id: "codex",  labelKey: "family.codex" }
                 ]
                 Ui.Button {
                     required property var modelData
-                    width: Math.floor((root.width - 2 * parent.spacing) / 3)
-                    height: Style.space(30)
-                    text: modelData.label + " · " + Commons.I18n.formatNumber(10)
-                    bordered: true
-                    focusable: true
-                    horizontalPadding: Style.spacing.sm
-                    enabled: root.pet !== null && !root.service?.busy && root.totalButtons >= 10
-                    opacity: enabled ? 1.0 : 0.45
-                    foreground: root.contentForeground
-                    accent: root.contentAccent
-                    onClicked: root.service.requestAdoption(modelData.id)
+                    visible: modelData.id !== "codex" || root.isPet
+                    width: Math.floor((parent.width - (root.isPet ? 2 : 1) * parent.spacing) / (root.isPet ? 3 : 2))
+                    height: Style.space(26)
+                    text: strings.t(modelData.labelKey)
+                    fontSize: Style.font.bodySmall
+                    selected: root.familySection === modelData.id
+                    bordered: true; focusable: true
+                    foreground: root.contentForeground; accent: root.contentAccent
+                    onClicked: root.familySection = modelData.id
                 }
             }
         }
-    }
 
-    // Recent memories
-    Column {
-        width: parent.width
-        spacing: Style.spacing.md
-        visible: !root.isEgg && root.actionDeck === "hearth" && root.showHistory
+        // Houses list
+        Column {
+            visible: root.familySection === "houses"
+            width: parent.width
+            spacing: Style.spacing.sm
 
-        Repeater {
-            model: root.showHistory && root.pet && root.pet.history ? root.pet.history.slice(0, 4) : []
+            Repeater {
+                model: root.houses
+                Row {
+                    required property var modelData
+                    readonly property bool isCurrent: Boolean(root.house && root.house.id === modelData.id)
+                    readonly property bool canMoveHere: Boolean(root.isPet && modelData.unlocked && !isCurrent && modelData.member_count < modelData.capacity)
+                    width: parent.width
+                    spacing: Style.spacing.sm
+
+                    Ui.Button {
+                        width: canMoveHere ? Math.floor(parent.width * 0.68) : parent.width
+                        height: Style.space(30)
+                        iconText: modelData.unlocked ? "󰋜" : "󰌾"
+                        iconSize: Style.font.iconSmall
+                        text: modelData.unlocked
+                            ? (modelData.label + " (" + Commons.I18n.formatNumber(modelData.member_count) + "/" + Commons.I18n.formatNumber(modelData.capacity) + ")")
+                            : (modelData.label + " · " + Commons.I18n.formatNumber(modelData.price))
+                        fontSize: Style.font.bodySmall
+                        bordered: true; focusable: true
+                        selected: isCurrent
+                        enabled: !root.service?.busy && (modelData.unlocked || root.totalButtons >= modelData.price)
+                        opacity: enabled ? 1.0 : 0.45
+                        foreground: root.contentForeground; accent: root.contentAccent
+                        onClicked: {
+                            if (modelData.unlocked) root.service.requestHouseSelection(modelData.id)
+                            else root.service.requestHouseUnlock(modelData.id)
+                        }
+                    }
+
+                    Ui.Button {
+                        visible: canMoveHere
+                        width: parent.width - Math.floor(parent.width * 0.68) - parent.spacing
+                        height: Style.space(30)
+                        text: strings.t("houses.move_here")
+                        fontSize: Style.font.bodySmall
+                        bordered: true; focusable: true
+                        enabled: !root.service?.busy
+                        foreground: root.contentForeground; accent: root.contentAccent
+                        onClicked: root.service.requestMovePet(modelData.id)
+                    }
+                }
+            }
+        }
+
+        // Adopt picker (Mystery Egg + 6 starter breeds)
+        Column {
+            visible: root.familySection === "adopt" || (root.isEmptyHouse && root.familySection !== "houses")
+            width: parent.width
+            spacing: Style.spacing.sm
+
             Text {
-                required property var modelData
-                width: root.width
-                text: root.formatMemoryTime(modelData.at) + " · " + modelData.message
+                width: parent.width
+                text: strings.t("adopt.title").arg(root.house ? root.house.label : "Home")
                 textFormat: Text.PlainText
+                color: root.contentMuted
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+            }
+
+            Ui.Button {
+                width: parent.width
+                height: Style.space(30)
+                iconText: "󰪰"
+                iconSize: Style.font.iconSmall
+                text: strings.t("adopt.mystery").arg(Commons.I18n.formatNumber(6))
+                fontSize: Style.font.bodySmall
+                bordered: true; focusable: true
+                enabled: root.pet !== null && !root.service?.busy && root.totalButtons >= 6 && (root.house ? root.house.member_count < root.house.capacity : true)
+                opacity: enabled ? 1.0 : 0.45
+                foreground: root.contentForeground; accent: root.contentAccent
+                onClicked: root.service.requestAdoption("random")
+            }
+
+            Grid {
+                width: parent.width
+                columns: 3
+                spacing: Style.spacing.sm
+                Repeater {
+                    model: [
+                        { id: "dog", label: "Beagle" },
+                        { id: "labrador", label: "Labrador" },
+                        { id: "golden", label: "Golden" },
+                        { id: "poodle", label: "Poodle" },
+                        { id: "pug", label: "Pug" },
+                        { id: "cat", label: "Cat" }
+                    ]
+                    Ui.Button {
+                        required property var modelData
+                        width: Math.floor((parent.width - 2 * parent.spacing) / 3)
+                        height: Style.space(28)
+                        text: modelData.label + " · " + Commons.I18n.formatNumber(10)
+                        fontSize: Style.font.bodySmall
+                        bordered: true; focusable: true
+                        horizontalPadding: Style.spacing.sm
+                        enabled: root.pet !== null && !root.service?.busy && root.totalButtons >= 10 && (root.house ? root.house.member_count < root.house.capacity : true)
+                        opacity: enabled ? 1.0 : 0.45
+                        foreground: root.contentForeground; accent: root.contentAccent
+                        onClicked: root.service.requestAdoption(modelData.id)
+                    }
+                }
+            }
+        }
+
+        // Coat Genetics, Family Tree & House Harmony
+        Column {
+            visible: root.isPet && root.familySection === "codex"
+            width: parent.width
+            spacing: Style.spacing.xs
+
+            Text {
+                readonly property var coat: root.pet?.coat ?? null
+                width: parent.width
                 wrapMode: Text.WordWrap
+                text: coat ? (coat.label + " · " + coat.pattern + " · " + coat.rarity + (coat.shimmer ? " ✦" : "")) : ""
+                textFormat: Text.PlainText
+                color: root.contentForeground
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+                font.bold: true
+            }
+
+            Text {
+                readonly property var coat: root.pet?.coat ?? null
+                readonly property string carrierText: {
+                    if (!coat) return ""
+                    const parts = []
+                    if (coat.carrier_coat) parts.push(coat.carrier_coat)
+                    if (coat.carrier_pattern) parts.push(coat.carrier_pattern)
+                    return parts.join(" · ")
+                }
+                visible: carrierText !== ""
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: strings.t("codex.carries").arg(carrierText)
+                textFormat: Text.PlainText
+                color: root.contentAccent
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+            }
+
+            Text {
+                readonly property var lin: root.pet?.lineage ?? null
+                visible: lin !== null
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: {
+                    if (!lin) return ""
+                    const genText = strings.t("lineage.gen").arg(Commons.I18n.formatNumber(lin.generation)).arg(lin.birth_house)
+                    if (lin.parents && lin.parents.length === 2) {
+                        return genText + " · " + strings.t("lineage.parents").arg(lin.parents[0].name).arg(lin.parents[1].name)
+                    }
+                    return genText + " · " + strings.t("lineage.founder")
+                }
+                textFormat: Text.PlainText
                 color: root.contentForeground
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
+            }
+
+            Text {
+                readonly property var lin: root.pet?.lineage ?? null
+                readonly property string kidsText: (lin && lin.children && lin.children.length > 0)
+                    ? lin.children.map(c => c.name).join(", ") : ""
+                visible: kidsText !== ""
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: strings.t("lineage.children").arg(kidsText)
+                textFormat: Text.PlainText
+                color: root.contentAccent
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+            }
+
+            Text {
+                readonly property var br: root.pet?.breeding ?? null
+                visible: br !== null
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: {
+                    if (!br) return ""
+                    if (br.eligible && br.pair && br.pair.length === 2) {
+                        const base = strings.t("breeding.harmony_line")
+                            .arg(br.pair[0].name)
+                            .arg(br.pair[1].name)
+                            .arg(Commons.I18n.formatNumber(br.harmony))
+                        return br.factors && br.factors.length > 0 ? (base + " · " + br.factors.join(", ")) : base
+                    }
+                    return br.reason || ""
+                }
+                textFormat: Text.PlainText
+                color: root.contentMuted
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+            }
+
+            Text {
+                readonly property var cx: root.pet?.codex ?? null
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: cx
+                    ? strings.t("codex.progress")
+                        .arg(Commons.I18n.formatNumber(cx.species.length))
+                        .arg(Commons.I18n.formatNumber(cx.total_species))
+                        .arg(Commons.I18n.formatNumber(cx.coats.length))
+                        .arg(Commons.I18n.formatNumber(cx.patterns.length))
+                        .arg(Commons.I18n.formatNumber(cx.total_patterns))
+                    : ""
+                textFormat: Text.PlainText
+                color: root.contentMuted
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
             }
         }
     }

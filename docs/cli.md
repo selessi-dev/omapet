@@ -97,6 +97,7 @@ freeform positioning.
 | `select-house HOUSE_ID` | Switches to an unlocked themed house (`cottage`, `cabin`, `garden`, `loft`). |
 | `unlock-house HOUSE_ID` | Unlocks a new themed house (`cabin`: 8, `garden`: 10, `loft`: 12 buttons). |
 | `move-pet HOUSE_ID` | Moves the active pet to another unlocked house with space. |
+| `breed` | Welcomes a cozy nest egg from a harmonious same-species pair in the active house. |
 | `backup DESTINATION` | Creates a new atomic SQLite backup and refuses to overwrite a file. |
 
 The native plugin exposes matching action routes through `omarchy-shell`:
@@ -111,6 +112,7 @@ omarchy-shell omapet notifications false
 omarchy-shell omapet roam toggle
 omarchy-shell omapet toss
 omarchy-shell omapet dropTreat
+omarchy-shell omapet breed
 ```
 
 Native IPC starts the corresponding action and returns `started` when the QML

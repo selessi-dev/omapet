@@ -140,6 +140,25 @@ Item {
         return true
     }
 
+    function requestBreed() {
+        if (action.running) return false
+        care(["breed"])
+        return true
+    }
+
+    function requestRename(newName) {
+        if (action.running || !newName || !newName.trim()) return false
+        care(["name", newName.trim()])
+        return true
+    }
+
+    function requestStartPet(species, startName) {
+        if (action.running || !species) return false
+        const finalName = (startName && startName.trim()) ? startName.trim() : "Biscuit"
+        care(["start", species, finalName])
+        return true
+    }
+
     function requestDesktopToss() {
         if (!pet || pet.kind !== "pet" || pet.sleeping) return false
         if (!pet.settings?.roaming && !action.running) care(["roam", "on"])
@@ -209,6 +228,15 @@ Item {
         }
         function movePet(houseId: string): string {
             return root.requestMovePet(houseId) ? "started" : "unavailable"
+        }
+        function breed(): string {
+            return root.requestBreed() ? "started" : "unavailable"
+        }
+        function rename(newName: string): string {
+            return root.requestRename(newName) ? "started" : "unavailable"
+        }
+        function startPet(species: string, startName: string): string {
+            return root.requestStartPet(species, startName) ? "started" : "unavailable"
         }
         function toss(): string {
             return root.requestDesktopToss() ? "started" : "unavailable"

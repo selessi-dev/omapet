@@ -27,6 +27,15 @@ backup_layout() {
     fi
 }
 
+prune_backups() {
+    local old=()
+    mapfile -t old < <(ls -1dt "$config_home/omarchy/shell.json.omapet.bak."* 2>/dev/null | tail -n +4 || true)
+    if ((${#old[@]} > 0)); then rm -f -- "${old[@]}"; fi
+    old=()
+    mapfile -t old < <(ls -1dt "$config_home/omarchy/plugins/.${plugin_id}.bak."* 2>/dev/null | tail -n +4 || true)
+    if ((${#old[@]} > 0)); then rm -rf -- "${old[@]}"; fi
+}
+
 install_plugin() {
     local replace=false replaced=false database=""
     while (($#)); do
@@ -96,6 +105,7 @@ install_plugin() {
     if "$replaced"; then
         omarchy restart shell
     fi
+    prune_backups
     printf '%s\n' "Installed $plugin_id. Removing it never deletes your pet save."
 }
 

@@ -6,7 +6,8 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import uuid
-from .engine import act, advance
+from .appearance import inherit_appearance
+from .engine import BREEDING_COOLDOWN, act, advance, advance_house_bonds, best_breeding_pair, boost_house_pair_bonds
 from .model import HOUSES, MAX_HOUSE_SIZE, Pet, SPECIES
 
 MAX_ROSTER = MAX_HOUSE_SIZE
@@ -40,7 +41,7 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2, 3):
+            if version not in (0, 1, 2, 3, 4):
                 raise ValueError(f"Save schema {version} is newer than this program supports")
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS pets (id TEXT PRIMARY KEY, state TEXT NOT NULL);
@@ -52,7 +53,9 @@ class Store:
                 CREATE TABLE IF NOT EXISTS eggs (
                     id TEXT PRIMARY KEY, species TEXT NOT NULL, bought_at REAL NOT NULL,
                     hatch_at REAL NOT NULL, hatched_at REAL, notified_at REAL,
-                    house_id TEXT NOT NULL DEFAULT 'cottage'
+                    house_id TEXT NOT NULL DEFAULT 'cottage',
+                    parents TEXT NOT NULL DEFAULT '[]',
+                    harmony REAL NOT NULL DEFAULT 0.5
                 );
                 CREATE TABLE IF NOT EXISTS houses (
                     id TEXT PRIMARY KEY, name TEXT NOT NULL, theme TEXT NOT NULL, unlocked_at REAL NOT NULL
@@ -61,10 +64,14 @@ class Store:
             egg_cols = {row["name"] for row in db.execute("PRAGMA table_info(eggs)")}
             if "house_id" not in egg_cols:
                 db.execute("ALTER TABLE eggs ADD COLUMN house_id TEXT NOT NULL DEFAULT 'cottage'")
+            if "parents" not in egg_cols:
+                db.execute("ALTER TABLE eggs ADD COLUMN parents TEXT NOT NULL DEFAULT '[]'")
+            if "harmony" not in egg_cols:
+                db.execute("ALTER TABLE eggs ADD COLUMN harmony REAL NOT NULL DEFAULT 0.5")
             db.execute(
                 "INSERT OR IGNORE INTO houses(id, name, theme, unlocked_at) VALUES('cottage', 'Sunny Cottage', 'cottage', 0)"
             )
-            db.execute("PRAGMA user_version=3")
+            db.execute("PRAGMA user_version=4")
 
     @contextmanager
     def connect(self):
@@ -81,7 +88,8 @@ class Store:
 
     def transact(self, now, action=None, item=None, name=None, notifications=None, roaming=None,
                  roam_family=None, claim_notice=False, select_pet=None, adopt_species=None,
-                 hatch_name=None, check_in=False, select_house=None, unlock_house=None, move_pet_to=None):
+                 hatch_name=None, check_in=False, select_house=None, unlock_house=None,
+                 move_pet_to=None, breed=False, allow_onboarding=False, start_pet=None):
         notice = None
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -89,14 +97,38 @@ class Store:
             eggs = [dict(row) for row in db.execute("SELECT * FROM eggs ORDER BY rowid")]
             for egg in eggs:
                 egg.setdefault("house_id", "cottage")
+                egg.setdefault("parents", "[]")
+                egg.setdefault("harmony", 0.5)
             unlocked_rows = [dict(row) for row in db.execute("SELECT * FROM houses ORDER BY rowid")]
             unlocked_ids = {row["id"] for row in unlocked_rows}
             if "cottage" not in unlocked_ids:
                 db.execute("INSERT OR IGNORE INTO houses(id,name,theme,unlocked_at) VALUES('cottage','Sunny Cottage','cottage',?)", (now,))
                 unlocked_ids.add("cottage")
 
+            prev_updated = min((p.updated_at for p in pets), default=now)
             events = {pet.id: advance(pet, now) for pet in pets}
-            if not pets and not eggs:
+            advance_house_bonds(pets, max(0.0, now - prev_updated))
+
+            if start_pet is not None:
+                start_species, start_name = start_pet
+                if pets or eggs:
+                    raise ValueError("Your home already has a pet.")
+                if start_species not in SPECIES or not SPECIES[start_species].get("adoptable"):
+                    raise ValueError("That species is not ready for adoption yet.")
+                pet = Pet.create(now, start_name or "Biscuit", species=start_species, house_id="cottage")
+                pets.append(pet)
+                events[pet.id] = [{"at": now, "kind": "BIRTH", "message": f"{pet.name} arrives home! Hello, world!", "need": None}]
+            elif not pets and not eggs:
+                if allow_onboarding:
+                    houses_state = {
+                        "selected": "cottage",
+                        "unlocked": sorted(unlocked_ids),
+                        "total_buttons": 0,
+                        "onboarding": True,
+                        "breeding": best_breeding_pair([], "cottage", 0, MAX_HOUSE_SIZE, now),
+                    }
+                    codex = {"species": [], "coats": [], "patterns": [], "rarities": []}
+                    return None, [], None, None, [], codex, houses_state
                 pet = Pet.create(now, name or "Biscuit", house_id="cottage")
                 pets.append(pet)
                 events[pet.id] = [{"at": now, "kind": "BIRTH", "message": f"{pet.name} peeks out. Hello, world!", "need": None}]
@@ -188,14 +220,61 @@ class Store:
                         "message": f"{selected_pet.name} moved into {HOUSES[move_pet_to]['label']}.", "need": "house"
                     })
                     message = f"{selected_pet.name} settled into {HOUSES[move_pet_to]['label']}!"
+            elif breed:
+                house_count = sum(1 for p in pets if p.house_id == selected_house_id) + sum(1 for e in eggs if e["house_id"] == selected_house_id)
+                info = best_breeding_pair(pets, selected_house_id, house_count, MAX_HOUSE_SIZE, now)
+                if not info["ready"]:
+                    raise ValueError(info["reason"] or "Not ready for a new nest yet.")
+                parent_a = pet_by_id[info["pair"][0]["id"]]
+                parent_b = pet_by_id[info["pair"][1]["id"]]
+                parent_a.breed_cooldown_until = now + BREEDING_COOLDOWN
+                parent_b.breed_cooldown_until = now + BREEDING_COOLDOWN
+                parents_json = json.dumps([
+                    {"id": parent_a.id, "name": parent_a.name},
+                    {"id": parent_b.id, "name": parent_b.name},
+                ])
+                egg = {
+                    "id": str(uuid.uuid4()), "species": info["species"], "bought_at": now,
+                    "hatch_at": now + 2 * 3600, "hatched_at": None, "notified_at": None,
+                    "house_id": selected_house_id, "parents": parents_json,
+                    "harmony": info["harmony"] / 100.0,
+                }
+                eggs.append(egg)
+                egg_by_id[egg["id"]] = egg
+                for parent in (parent_a, parent_b):
+                    events[parent.id].append({
+                        "at": now, "kind": "NEST_CREATED",
+                        "message": f"{parent_a.name} & {parent_b.name} welcomed a cozy {SPECIES[info['species']]['label'].lower()} nest!",
+                        "need": "breeding",
+                    })
+                message = f"{parent_a.name} & {parent_b.name} prepared a cozy nest! It will hatch in two hours."
             elif hatch_name is not None:
                 if selected_egg is None or selected_egg["hatched_at"] is None:
                     raise ValueError("Select a hatched egg before naming them")
                 target_house = selected_egg["house_id"]
-                pet = Pet.create(now, hatch_name, selected_egg["species"], house_id=target_house)
+                raw_parents = json.loads(selected_egg.get("parents") or "[]")
+                child_id = str(uuid.uuid4())
+                inherited = None
+                lineage = None
+                if len(raw_parents) == 2:
+                    pa = pet_by_id.get(raw_parents[0]["id"])
+                    pb = pet_by_id.get(raw_parents[1]["id"])
+                    if pa and pb:
+                        inherited = inherit_appearance(
+                            pa.appearance, pb.appearance, child_id,
+                            selected_egg["species"], harmony=float(selected_egg.get("harmony", 0.5)),
+                        )
+                        gen = max(pa.lineage.get("generation", 1), pb.lineage.get("generation", 1)) + 1
+                        lineage = {"generation": gen, "parents": raw_parents, "birth_house": target_house}
+                    else:
+                        lineage = {"generation": 2, "parents": raw_parents, "birth_house": target_house}
+                pet = Pet.create(now, hatch_name, selected_egg["species"], house_id=target_house,
+                                 appearance=inherited, lineage=lineage, pet_id=child_id)
                 pets.append(pet)
                 pet_by_id[pet.id] = pet
-                events[pet.id] = [{"at": now, "kind": "BIRTH", "message": f"{pet.name} hatches and peeks out. Hello, world!", "need": None}]
+                birth_msg = (f"{pet.name} (Gen {pet.lineage['generation']}) hatches and peeks out!"
+                             if pet.lineage["generation"] > 1 else f"{pet.name} hatches and peeks out. Hello, world!")
+                events[pet.id] = [{"at": now, "kind": "BIRTH", "message": birth_msg, "need": None}]
                 eggs.remove(selected_egg)
                 egg_by_id.pop(selected_egg["id"])
                 selected_id, selected_pet, selected_egg, selected_house_id = pet.id, pet, None, target_house
@@ -220,7 +299,7 @@ class Store:
                     raise ValueError(f"{owner_name} needs {price} buttons for that egg.")
                 egg = {"id": str(uuid.uuid4()), "species": species, "bought_at": now,
                        "hatch_at": now + 2 * 3600, "hatched_at": None, "notified_at": None,
-                       "house_id": selected_house_id}
+                       "house_id": selected_house_id, "parents": "[]", "harmony": 0.5}
                 eggs.append(egg)
                 egg_by_id[egg["id"]] = egg
                 if selected_pet is not None:
@@ -234,13 +313,17 @@ class Store:
                 if name is not None:
                     Pet.create(now, name)
                     selected_pet.name = name.strip()
+                    message = f"Your friend is now named {selected_pet.name}!"
                 if notifications is not None:
                     selected_pet.settings["notifications"] = notifications
                 if roaming is not None:
                     new_roam = (not selected_pet.settings.get("roaming", False)) if roaming == "toggle" else bool(roaming)
                     selected_pet.settings["roaming"] = new_roam
-                    message = (f"{selected_pet.name} hops onto your desktop for a cozy stroll."
-                               if new_roam else f"{selected_pet.name} heads back to their cozy corner.")
+                    if new_roam and selected_pet.sleeping:
+                        message = f"{selected_pet.name} will hop onto your desktop as soon as they wake up!"
+                    else:
+                        message = (f"{selected_pet.name} hops onto your desktop for a cozy stroll."
+                                   if new_roam else f"{selected_pet.name} heads back to their cozy corner.")
                 if roam_family is not None:
                     new_fam = (not selected_pet.settings.get("roam_family", False)) if roam_family == "toggle" else bool(roam_family)
                     selected_pet.settings["roam_family"] = new_fam
@@ -251,6 +334,8 @@ class Store:
                 if action:
                     new_events, message = act(selected_pet, action, now, item)
                     events[selected_pet.id].extend(new_events)
+                    if action in ("pet", "play", "fetch", "treat", "walk"):
+                        boost_house_pair_bonds(pets, selected_pet, amount=5.0 if action == "treat" else 3.0)
             elif name is not None or notifications is not None or roaming is not None or roam_family is not None or action:
                 raise ValueError("That egg needs to hatch and be named first" if selected_egg else "Adopt or move a pet into this house first")
 
@@ -281,8 +366,9 @@ class Store:
                            (pet.id, json.dumps(pet.to_dict())))
             db.execute("DELETE FROM eggs")
             for egg in eggs:
-                db.execute("INSERT INTO eggs(id,species,bought_at,hatch_at,hatched_at,notified_at,house_id) VALUES(?,?,?,?,?,?,?)",
-                           (egg["id"], egg["species"], egg["bought_at"], egg["hatch_at"], egg["hatched_at"], egg["notified_at"], egg["house_id"]))
+                db.execute("INSERT INTO eggs(id,species,bought_at,hatch_at,hatched_at,notified_at,house_id,parents,harmony) VALUES(?,?,?,?,?,?,?,?,?)",
+                           (egg["id"], egg["species"], egg["bought_at"], egg["hatch_at"], egg["hatched_at"],
+                            egg["notified_at"], egg["house_id"], egg.get("parents", "[]"), float(egg.get("harmony", 0.5))))
             db.execute("INSERT INTO app_state(key,value) VALUES('selected_pet_id',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (selected_id,))
             db.execute("INSERT INTO app_state(key,value) VALUES('selected_house_id',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (selected_house_id,))
 
@@ -307,10 +393,12 @@ class Store:
             db.execute("INSERT INTO app_state(key,value) VALUES('codex',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                        (json.dumps(codex),))
 
+            house_member_count = sum(1 for p in pets if p.house_id == selected_house_id) + sum(1 for e in eggs if e["house_id"] == selected_house_id)
             houses_state = {
                 "selected": selected_house_id,
                 "unlocked": sorted(unlocked_ids),
                 "total_buttons": sum(p.inventory["buttons"] for p in pets),
+                "breeding": best_breeding_pair(pets, selected_house_id, house_member_count, MAX_HOUSE_SIZE, now),
             }
             history = [] if selected_pet is None else [dict(event) for event in db.execute(
                 "SELECT at,kind,message,need FROM events WHERE pet_id=? ORDER BY at DESC,id DESC LIMIT 20", (selected_pet.id,))]

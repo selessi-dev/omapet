@@ -16,7 +16,7 @@ def main():
     parser.add_argument("--json", action="store_true", help="Machine-readable snapshot")
     sub = parser.add_subparsers(dest="command", required=True)
     for cmd in ("status", "history", "stream", "waybar", "select-pet", "adopt", "hatch", "check-in",
-                "select-house", "unlock-house", "move-pet", *ACTIONS):
+                "select-house", "unlock-house", "move-pet", "breed", *ACTIONS):
         command = sub.add_parser(cmd)
         if cmd in ("buy", "select", "place"):
             command.add_argument("item")
@@ -31,6 +31,9 @@ def main():
         if cmd == "hatch":
             command.add_argument("name")
     sub.add_parser("name").add_argument("name")
+    start_cmd = sub.add_parser("start")
+    start_cmd.add_argument("species")
+    start_cmd.add_argument("start_name")
     sub.add_parser("notifications").add_argument("enabled", choices=("on", "off"))
     sub.add_parser("roam").add_argument("roam_mode", choices=("on", "off", "toggle"))
     sub.add_parser("roam-family").add_argument("family_mode", choices=("on", "off", "toggle"))
@@ -54,11 +57,15 @@ def main():
                 roaming=({"on": True, "off": False, "toggle": "toggle"}[args.roam_mode] if hasattr(args, "roam_mode") else None),
                 roam_family=({"on": True, "off": False, "toggle": "toggle"}[args.family_mode] if hasattr(args, "family_mode") else None),
                 claim_notice=args.command == "stream", select_pet=getattr(args, "pet_id", None),
-                adopt_species=getattr(args, "species", None), hatch_name=getattr(args, "name", None) if args.command == "hatch" else None,
+                adopt_species=getattr(args, "species", None) if args.command == "adopt" else None,
+                hatch_name=getattr(args, "name", None) if args.command == "hatch" else None,
                 check_in=args.command == "check-in",
                 select_house=getattr(args, "house_id", None) if args.command == "select-house" else None,
                 unlock_house=getattr(args, "house_id", None) if args.command == "unlock-house" else None,
-                move_pet_to=getattr(args, "house_id", None) if args.command == "move-pet" else None)
+                move_pet_to=getattr(args, "house_id", None) if args.command == "move-pet" else None,
+                breed=args.command == "breed",
+                allow_onboarding=args.command in ("stream", "check-in"),
+                start_pet=(args.species, args.start_name) if args.command == "start" else None)
             data = snapshot(p, history, now, message, roster, codex, houses_state)
             if args.command == "history" and data["kind"] == "pet":
                 history = store.history(p.id)
@@ -70,7 +77,9 @@ def main():
                 for e in reversed(history):
                     print(time.strftime("%b %d %H:%M", time.localtime(e["at"])), e["kind"], e["message"])
             else:
-                if data["kind"] == "empty_house":
+                if data["kind"] == "onboarding":
+                    print(f'Welcome to Omapet\n{data["line"]}')
+                elif data["kind"] == "empty_house":
                     print(f'{data["house"]["label"]} · empty\n{data["line"]}')
                 elif data["kind"] == "egg":
                     print(f'{data["name"]} · {data["species"]}\n{data["line"]}')

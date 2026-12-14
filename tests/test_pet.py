@@ -330,7 +330,7 @@ class SimulationTests(unittest.TestCase):
         act(pet, "fetch", NOW)
         happiness = pet.happiness
         _, message = act(pet, "fetch", NOW + 1)
-        self.assertIn("still enjoying", message)
+        self.assertIn("ready in", message)
         self.assertEqual(pet.happiness, happiness)
 
     def test_walk_recovers_attention_with_bounded_costs(self):
@@ -370,7 +370,7 @@ class SimulationTests(unittest.TestCase):
         act(pet, "walk", NOW)
         happiness = pet.happiness
         _, message = act(pet, "walk", NOW + 1)
-        self.assertIn("still enjoying", message)
+        self.assertIn("ready in", message)
         self.assertEqual(pet.happiness, happiness)
 
     def test_training_learns_and_performs_signature_tricks(self):
@@ -402,7 +402,7 @@ class SimulationTests(unittest.TestCase):
         pet.energy = 85
         act(pet, "train", NOW)
         _, message = act(pet, "train", NOW + 1)
-        self.assertIn("still enjoying", message)
+        self.assertIn("ready in", message)
 
     def test_dog_animation_moods_follow_interactions(self):
         pet = Pet.create(NOW)
@@ -652,8 +652,52 @@ class StorageTests(unittest.TestCase):
         self.assertEqual([member["kind"] for member in roster], ["pet"])
         self.assertEqual(houses["selected"], "cottage")
         with store.connect() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
             self.assertTrue(db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='houses'").fetchone())
+
+    def test_harmony_breeding_inherits_genetics_and_builds_family_tree(self):
+        biscuit, *_ = self.store.transact(NOW, name="Biscuit")
+        biscuit.inventory["buttons"] = 20
+        biscuit.affection = 80
+        biscuit.preferences["treat_known"] = True
+        biscuit.room["furniture"] = ["cushion"]
+        biscuit.room["placed"] = ["cushion"]
+        with self.store.connect() as db:
+            db.execute("UPDATE pets SET state=?", (json.dumps(biscuit.to_dict()),))
+        # Adopt and hatch a second Beagle (Clover) in Sunny Cottage
+        _, _, _, _, roster, _, _ = self.store.transact(NOW, adopt_species="dog")
+        egg_id = roster[1]["egg"]["id"]
+        clover, *_ = self.store.transact(NOW + 2 * HOUR, select_pet=egg_id, hatch_name="Clover")
+        clover.affection = 80
+        clover.preferences["treat_known"] = True
+        with self.store.connect() as db:
+            db.execute("UPDATE pets SET state=? WHERE id=?", (json.dumps(clover.to_dict()), clover.id))
+        # Spending time & playing together builds Pair Bond and Harmony
+        _, _, _, _, roster, codex, houses = self.store.transact(NOW + 8 * HOUR, action="play")
+        breeding = houses["breeding"]
+        self.assertTrue(breeding["eligible"])
+        self.assertTrue(breeding["ready"])
+        self.assertGreaterEqual(breeding["harmony"], 50)
+        # Welcome a cozy nest (0 button cost!)
+        _, history, msg, _, roster, codex, houses = self.store.transact(NOW + 8 * HOUR + 10, breed=True)
+        self.assertIn("nest", msg)
+        self.assertEqual(len(roster), 3)
+        nest_egg = next(m["egg"] for m in roster if m["kind"] == "egg")
+        # Hatch Gen 2 pup (Miso) and check genetics + Family Tree!
+        miso, _, _, _, roster, codex, houses = self.store.transact(NOW + 10 * HOUR + 20, select_pet=nest_egg["id"], hatch_name="Miso")
+        self.assertEqual(miso.species, "dog")
+        self.assertEqual(miso.lineage["generation"], 2)
+        self.assertEqual({p["name"] for p in miso.lineage["parents"]}, {"Biscuit", "Clover"})
+        snap = snapshot(miso, [], NOW + 10 * HOUR + 20, roster=roster, codex=codex, houses_state=houses)
+        self.assertEqual(snap["lineage"]["generation"], 2)
+        self.assertEqual(snap["lineage"]["birth_house"], "Sunny Cottage")
+        # Check parent's Family Tree lists Miso as offspring!
+        parent_pet = next(m["pet"] for m in roster if m["kind"] == "pet" and m["pet"].id == biscuit.id)
+        parent_snap = snapshot(parent_pet, [], NOW + 10 * HOUR + 20, roster=roster, codex=codex, houses_state=houses)
+        self.assertEqual([c["name"] for c in parent_snap["lineage"]["children"]], ["Miso"])
+        # Breeding cooldown prevents immediate repeat nest
+        with self.assertRaises(ValueError):
+            self.store.transact(NOW + 10 * HOUR + 30, breed=True)
 
     def test_invalid_action_rolls_back(self):
         self.store.transact(NOW)
@@ -746,6 +790,30 @@ class StorageTests(unittest.TestCase):
         self.store.transact(NOW, notifications=False)
         p, *_ = Store(self.path).transact(NOW)
         self.assertFalse(p.settings["notifications"])
+
+    def test_first_run_onboarding_and_start_command(self):
+        subject, _, _, _, roster, codex, houses = self.store.transact(NOW, allow_onboarding=True)
+        self.assertIsNone(subject)
+        self.assertEqual(roster, [])
+        self.assertTrue(houses["onboarding"])
+        snap = snapshot(subject, [], NOW, roster=roster, codex=codex, houses_state=houses)
+        self.assertEqual(snap["kind"], "onboarding")
+        # Start with chosen breed & name via CLI
+        res = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "start", "pug", "Pudge"],
+                             text=True, capture_output=True, check=True)
+        started = json.loads(res.stdout)
+        self.assertEqual(started["kind"], "pet")
+        self.assertEqual((started["species"], started["name"]), ("pug", "Pudge"))
+        self.assertEqual(started["appearance"]["version"], 2)
+        # Rename via CLI
+        res = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "name", "Mochi"],
+                             text=True, capture_output=True, check=True)
+        renamed = json.loads(res.stdout)
+        self.assertEqual(renamed["name"], "Mochi")
+        # Toggling roam while asleep gives a gentle hint
+        self.store.transact(NOW + 10, action="sleep")
+        _, _, msg, *_ = self.store.transact(NOW + 20, roaming=True)
+        self.assertIn("as soon as they wake up", msg)
 
     def test_roam_toggle_persists_and_normalizes_legacy_settings(self):
         pet, *_ = self.store.transact(NOW)

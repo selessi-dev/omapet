@@ -197,7 +197,12 @@ def act(p, action, now, item=None):
         raise ValueError(f"Unknown action: {action}")
     events = []
     if now < p.cooldowns.get(action, 0):
-        return events, f"{p.name} is still enjoying that. Give them a moment."
+        remaining = max(1, int(p.cooldowns[action] - now))
+        if remaining >= 60:
+            mins = (remaining + 59) // 60
+            unit = "min" if mins == 1 else "mins"
+            return events, f"{p.name} is still savoring that — ready in {mins} {unit}."
+        return events, f"{p.name} is still enjoying that — ready in {remaining}s."
     if p.sleeping and action not in ("wake", "clean", "medicine", "room", "buy", "select", "place", "sleep"):
         return events, f"{p.name} is asleep. Let them rest, or wake them first."
     messages = {
@@ -379,3 +384,108 @@ def act(p, action, now, item=None):
     message = f"{p.name} {messages[action]}"
     event(events, now, "ACTION", message, action)
     return events, message
+
+
+BREEDING_HARMONY_THRESHOLD = 50
+BREEDING_COOLDOWN = 24 * HOUR
+
+
+def advance_house_bonds(pets, elapsed_seconds):
+    """Pets sharing a house gently build Pair Bond over time."""
+    if elapsed_seconds <= 0:
+        return
+    hours = min(8.0, elapsed_seconds / HOUR)
+    gain = round(hours * 2.5, 3)
+    if gain <= 0:
+        return
+    for i, a in enumerate(pets):
+        for b in pets[i + 1:]:
+            if a.house_id == b.house_id:
+                a.pair_bonds[b.id] = min(100.0, a.pair_bonds.get(b.id, 0.0) + gain)
+                b.pair_bonds[a.id] = min(100.0, b.pair_bonds.get(a.id, 0.0) + gain)
+
+
+def boost_house_pair_bonds(pets, active_pet, amount=4.0):
+    """Cozy care, play, and favorite treats gently lift Pair Bond with housemates."""
+    if active_pet is None:
+        return
+    for other in pets:
+        if other.id != active_pet.id and other.house_id == active_pet.house_id:
+            active_pet.pair_bonds[other.id] = min(100.0, active_pet.pair_bonds.get(other.id, 0.0) + amount)
+            other.pair_bonds[active_pet.id] = min(100.0, other.pair_bonds.get(active_pet.id, 0.0) + amount)
+
+
+def pair_harmony(a, b):
+    """Compute transparent Harmony score (0-100) and human-readable contributing factors."""
+    factors = []
+    # 1. Owner Bond (0..30)
+    avg_bond = (a.affection + b.affection) / 2.0
+    bond_pts = min(30.0, avg_bond * 0.35)
+    if avg_bond >= 40:
+        factors.append("Strong owner bond")
+
+    # 2. Pair Bond (0..25)
+    pb = (a.pair_bonds.get(b.id, 0.0) + b.pair_bonds.get(a.id, 0.0)) / 2.0
+    pair_pts = min(25.0, pb * 0.35)
+    if pb >= 25:
+        factors.append("Close housemates")
+
+    # 3. Personality compatibility (10..15)
+    if a.personality != b.personality:
+        pers_pts = 15.0
+        factors.append("Great personality match")
+    else:
+        pers_pts = 10.0
+        factors.append("Kindred spirits")
+
+    # 4. Discovered Favorites (0..15)
+    fav_count = sum(1 for p in (a, b) for k in ("treat_known", "toy_known") if p.preferences.get(k))
+    fav_pts = min(15.0, fav_count * 5.0)
+    if fav_count > 0:
+        factors.append("Favorites discovered")
+
+    # 5. Cozy Room Furniture (0..15)
+    placed = set(a.room.get("placed", [])) | set(b.room.get("placed", []))
+    room_pts = min(15.0, len(placed) * 5.0)
+    if placed:
+        factors.append("Cozy room decor")
+
+    score = int(round(min(100.0, bond_pts + pair_pts + pers_pts + fav_pts + room_pts)))
+    return score, factors
+
+
+def best_breeding_pair(pets, house_id, house_member_count, max_house_size, now):
+    """Find the highest-harmony same-species pair in a house and report readiness."""
+    house_pets = [p for p in pets if p.house_id == house_id]
+    candidates = []
+    for i, a in enumerate(house_pets):
+        for b in house_pets[i + 1:]:
+            if a.species != b.species:
+                continue
+            score, factors = pair_harmony(a, b)
+            on_cooldown = now < a.breed_cooldown_until or now < b.breed_cooldown_until
+            candidates.append((score, on_cooldown, a, b, factors))
+    if not candidates:
+        return {
+            "eligible": False, "ready": False, "harmony": 0, "pair": [], "species": "",
+            "factors": [], "reason": "Share a house with two pets of the same breed to build Harmony.",
+        }
+    candidates.sort(key=lambda item: (item[1], -item[0]))
+    score, on_cooldown, a, b, factors = candidates[0]
+    pair_info = [{"id": a.id, "name": a.name}, {"id": b.id, "name": b.name}]
+    if house_member_count >= max_house_size:
+        reason = f"House is full ({house_member_count}/{max_house_size})."
+        ready = False
+    elif on_cooldown:
+        reason = f"{a.name} & {b.name} are resting after their recent nest."
+        ready = False
+    elif score < BREEDING_HARMONY_THRESHOLD:
+        reason = f"Build a bit more Bond, treats, or room decor ({score}% / {BREEDING_HARMONY_THRESHOLD}% Harmony)."
+        ready = False
+    else:
+        reason = ""
+        ready = True
+    return {
+        "eligible": True, "ready": ready, "harmony": score, "pair": pair_info,
+        "species": a.species, "factors": factors, "reason": reason,
+    }

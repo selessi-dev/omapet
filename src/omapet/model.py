@@ -152,6 +152,45 @@ def normalize_inventory(value):
             "daily_buttons": daily_buttons}
 
 
+def default_lineage(house_id="cottage"):
+    return {"generation": 1, "parents": [], "birth_house": house_id}
+
+
+def normalize_lineage(value, fallback_house="cottage"):
+    if not value:
+        return default_lineage(fallback_house)
+    if not isinstance(value, dict):
+        raise ValueError("Invalid pet lineage")
+    gen = value.get("generation", 1)
+    if type(gen) is not int or gen < 1:
+        raise ValueError("Lineage generation must be >= 1")
+    parents = value.get("parents", [])
+    if not isinstance(parents, list) or len(parents) > 2:
+        raise ValueError("Lineage parents must be a list of at most 2 entries")
+    clean_parents = []
+    for entry in parents:
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not isinstance(entry.get("name"), str):
+            raise ValueError("Invalid parent lineage entry")
+        clean_parents.append({"id": entry["id"], "name": entry["name"]})
+    birth_house = value.get("birth_house", fallback_house)
+    if birth_house not in HOUSES:
+        birth_house = fallback_house
+    return {"generation": gen, "parents": clean_parents, "birth_house": birth_house}
+
+
+def normalize_pair_bonds(value):
+    if not value:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError("Invalid pair bonds")
+    result = {}
+    for other_id, score in value.items():
+        if not isinstance(other_id, str) or isinstance(score, bool) or not isinstance(score, (int, float)):
+            raise ValueError("Invalid pair bond entry")
+        result[other_id] = max(0.0, min(100.0, float(score)))
+    return result
+
+
 @dataclass
 class Pet:
     id: str
@@ -185,6 +224,9 @@ class Pet:
     inventory: dict = field(default_factory=default_inventory)
     preferences: dict = field(default_factory=dict)
     house_id: str = "cottage"
+    lineage: dict = field(default_factory=dict)
+    pair_bonds: dict = field(default_factory=dict)
+    breed_cooldown_until: float = 0
 
     def __post_init__(self):
         validate_appearance(self.appearance)
@@ -210,22 +252,28 @@ class Pet:
             raise ValueError("Roaming setting must be boolean")
         if not isinstance(self.house_id, str) or self.house_id not in HOUSES:
             raise ValueError(f"Unknown house: {self.house_id}")
+        self.lineage = normalize_lineage(self.lineage, self.house_id)
+        self.pair_bonds = normalize_pair_bonds(self.pair_bonds)
+        if isinstance(self.breed_cooldown_until, bool) or not isinstance(self.breed_cooldown_until, (int, float)) or self.breed_cooldown_until < 0:
+            raise ValueError("Invalid breeding cooldown")
         if isinstance(self.walk_until, bool) or not isinstance(self.walk_until, (int, float)) or self.walk_until < 0:
             raise ValueError("Invalid visual walk deadline")
 
     @classmethod
-    def create(cls, now, name="Biscuit", species="dog", house_id="cottage"):
+    def create(cls, now, name="Biscuit", species="dog", house_id="cottage", appearance=None, lineage=None, pet_id=None):
         if species not in SPECIES:
             raise ValueError(f"Unknown species: {species}")
         if house_id not in HOUSES:
             raise ValueError(f"Unknown house: {house_id}")
         if not name.strip() or len(name) > 40 or any(ord(c) < 32 for c in name):
             raise ValueError("Name must be 1–40 printable characters")
-        pet_id = str(uuid.uuid4())
+        pet_id = pet_id or str(uuid.uuid4())
         return cls(pet_id, name.strip(), species, now, now, personality=personality_for_id(pet_id),
-                   next_attention=now + 3 * 3600, appearance=appearance_for_id(pet_id, species),
+                   next_attention=now + 3 * 3600,
+                   appearance=appearance if appearance is not None else appearance_for_id(pet_id, species),
                    room=room_for_id(pet_id), preferences=preferences_for_id(pet_id, species),
-                   house_id=house_id)
+                   house_id=house_id,
+                   lineage=lineage if lineage is not None else default_lineage(house_id))
 
     def to_dict(self):
         return asdict(self)
