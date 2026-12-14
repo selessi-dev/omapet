@@ -12,6 +12,7 @@ Ui.BarWidget {
     readonly property var mediaService: bar?.shell?.firstPartyServiceFor("omarchy.media") ?? null
     readonly property bool musicPlaying: Boolean(mediaService?.activePlayer?.isPlaying)
     property bool opened: false
+    property bool popoutSwitchClosing: false
     implicitWidth: Style.space(46)
     implicitHeight: barSize
 
@@ -21,10 +22,18 @@ Ui.BarWidget {
     }
 
     function open() {
+        popoutSwitchClosing = false
         opened = true
         if (petService) petService.requestCheckIn()
     }
-    function close() { opened = false }
+    function close() {
+        popoutSwitchClosing = false
+        opened = false
+    }
+    function closeForPopoutSwitch() {
+        popoutSwitchClosing = true
+        opened = false
+    }
     function toggle() {
         if (opened) close()
         else open()
@@ -73,12 +82,13 @@ Ui.BarWidget {
         }
     }
 
-    Ui.PopupCard {
+    Ui.KeyboardPanel {
         id: popup
         anchorItem: button
         bar: root.bar
         owner: root
         open: root.opened
+        focusTarget: panel.initialFocusTarget
         contentWidth: fittedContentWidth(Style.space(356))
         contentHeight: fittedContentHeight(panel.implicitHeight)
         PetPanel {

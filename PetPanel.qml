@@ -31,6 +31,21 @@ Column {
     property bool showMemories: false
     property bool editingName: false
     property string onboardingSpecies: "dog"
+    readonly property Item initialFocusTarget: isOnboarding ? startNameField : root
+
+    Keys.onEscapePressed: function(event) {
+        if (root.editingName) {
+            root.editingName = false
+            event.accepted = true
+        } else {
+            root.closeRequested()
+            event.accepted = true
+        }
+    }
+
+    onIsOnboardingChanged: {
+        if (isOnboarding) Qt.callLater(function() { startNameField.forceActiveFocus() })
+    }
 
     readonly property color contentForeground: Commons.Color.popups.text
     readonly property color contentMuted: Commons.Color.muted
@@ -139,6 +154,10 @@ Column {
                 onAccepted: {
                     if (text.trim().length > 0 && root.service) root.service.requestRename(text)
                     root.editingName = false
+                }
+                Keys.onEscapePressed: function(event) {
+                    root.editingName = false
+                    event.accepted = true
                 }
             }
 
