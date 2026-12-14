@@ -20,7 +20,7 @@ Everything below is implemented, tested, and running live as `dante.omapet` (`~/
 
 ---
 
-## Milestone 1 — Screen-Edge Desktop Stroller (Replaces Old Walk)
+## Milestone 1 — Screen-Edge Desktop Stroller (Complete ✓)
 
 Replace the current rigid 5-minute static walk with a genuinely cozy, non-invasive desktop companion.
 
@@ -33,6 +33,9 @@ Replace the current rigid 5-minute static walk with a genuinely cozy, non-invasi
   - Click the roaming pet to pet them (happy sit + heart + bond).
   - **Toss Ball / Drop Treat** onto the bottom screen floor so your pet bounds over to chase or munch it right on your desktop.
   - **Music Reaction:** Perks up with a subtle animated musical note and bouncy gait while `omarchy.media` is playing.
+- **Toggleable Cozy 3D/2.5D Desktop Room & Favored Spots (Planned Follow-Up):**
+  - Optional toggle right on the roaming surface to display a subtle, non-invasive 2.5D/3D room backdrop & corner zones anchored to the **left and right sides of the screen** (e.g., cozy bed/cushion nook on the left, food bowl & toy basket on the right).
+  - Pets naturally stroll between favored places (heading to the left nook to curl up for a nap, trotting to the right spot to sniff toys or grab a bite, pausing in the center to keep you company).
 - **Clean Separation:** Position, facing, and wander state remain volatile QML animation state — never polluting SQLite or care history.
 
 ---

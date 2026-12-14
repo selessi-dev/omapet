@@ -39,6 +39,7 @@ Ui.BarWidget {
         tooltipText: root.pet ? (root.pet.name + " · " + root.pet.line) : strings.t("bar.waking")
         onPressed: function(mouseButton) {
             if (mouseButton === Qt.RightButton && root.petService) root.petService.care(["pet"])
+            else if (mouseButton === Qt.MiddleButton && root.petService) root.petService.requestRoaming("toggle")
             else root.toggle()
         }
         PetSprite {
@@ -83,6 +84,7 @@ Ui.BarWidget {
         pet: root.pet
         service: root.petService
         desktopContext: root.desktopContext
+        bar: root.bar
         musicPlaying: root.musicPlaying
     }
 }

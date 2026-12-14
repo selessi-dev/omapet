@@ -92,6 +92,7 @@ freeform positioning.
 | `stream` | Emits a JSON snapshot every five seconds and claims eligible notifications. Stop with `Ctrl-C`. |
 | `waybar` | Emits one Waybar custom-module JSON record. It is a compatibility adapter, not the native sprite UI. |
 | `notifications on\|off` | Persists the desktop-notification preference. |
+| `roam on\|off\|toggle` | Toggles the autonomous bottom-screen-edge desktop stroller. |
 | `backup DESTINATION` | Creates a new atomic SQLite backup and refuses to overwrite a file. |
 
 The native plugin exposes matching action routes through `omarchy-shell`:
@@ -102,6 +103,9 @@ omarchy-shell omapet buy rope
 omarchy-shell omapet select rope
 omarchy-shell omapet place cushion
 omarchy-shell omapet notifications false
+omarchy-shell omapet roam toggle
+omarchy-shell omapet toss
+omarchy-shell omapet dropTreat
 ```
 
 Native IPC starts the corresponding action and returns `started` when the QML

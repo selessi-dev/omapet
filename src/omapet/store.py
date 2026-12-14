@@ -53,7 +53,7 @@ class Store:
         finally:
             db.close()
 
-    def transact(self, now, action=None, item=None, name=None, notifications=None, claim_notice=False,
+    def transact(self, now, action=None, item=None, name=None, notifications=None, roaming=None, claim_notice=False,
                  select_pet=None, adopt_species=None, hatch_name=None, check_in=False):
         notice = None
         with self.connect() as db:
@@ -128,10 +128,15 @@ class Store:
                     selected_pet.name = name.strip()
                 if notifications is not None:
                     selected_pet.settings["notifications"] = notifications
+                if roaming is not None:
+                    new_roam = (not selected_pet.settings.get("roaming", False)) if roaming == "toggle" else bool(roaming)
+                    selected_pet.settings["roaming"] = new_roam
+                    message = (f"{selected_pet.name} hops onto your desktop for a cozy stroll."
+                               if new_roam else f"{selected_pet.name} heads back to their cozy corner.")
                 if action:
                     new_events, message = act(selected_pet, action, now, item)
                     events[selected_pet.id].extend(new_events)
-            elif name is not None or notifications is not None or action:
+            elif name is not None or notifications is not None or roaming is not None or action:
                 raise ValueError("That egg needs to hatch and be named first")
 
             for pet in pets:

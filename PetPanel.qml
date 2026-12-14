@@ -48,9 +48,13 @@ Column {
     }
 
     function runDeckAction(action) {
-        if (!service || service.busy) return
+        if (!service) return
+        if (action === "toss") { service.requestDesktopToss(); return }
+        if (action === "drop_treat") { service.requestDesktopTreat(); return }
+        if (service.busy) return
         if (action === "history") showHistory = !showHistory
         else if (action === "inventory") showInventory = !showInventory
+        else if (action === "roam") service.requestRoaming("toggle")
         else if (action === "quiet") service.requestNotifications(!pet?.settings?.notifications)
         else if (action === "adopt") service.requestAdoption("dog")
         else service.care([action])
@@ -440,8 +444,10 @@ Column {
         ] : root.actionDeck === "play" ? [
             { id: "pet", icon: "󱃱", label: strings.t("action.pet") },
             { id: "play", icon: "󰔇", label: strings.t("action.play") },
-            { id: "fetch", icon: "󰁜", label: strings.t("action.fetch") },
-            { id: "walk", icon: "󰩄", label: strings.t("action.walk") },
+            { id: "roam", icon: "󰩄", label: root.pet?.settings?.roaming ? strings.t("action.roaming") : strings.t("action.roam"),
+              active: Boolean(root.pet?.settings?.roaming) },
+            { id: "toss", icon: "󰁜", label: strings.t("action.toss"), disabled: Boolean(root.pet?.sleeping) },
+            { id: "drop_treat", icon: "󰂹", label: strings.t("action.drop_treat"), disabled: Boolean(root.pet?.sleeping) },
             { id: "train", icon: "󱕅", label: root.pet?.trick
                 ? strings.t("action.trick_show").arg(root.pet.trick)
                 : strings.t("action.trick_practice").arg(Commons.I18n.formatNumber(root.pet?.training || 0)) }

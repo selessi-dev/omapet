@@ -702,6 +702,27 @@ class StorageTests(unittest.TestCase):
         p, *_ = Store(self.path).transact(NOW)
         self.assertFalse(p.settings["notifications"])
 
+    def test_roam_toggle_persists_and_normalizes_legacy_settings(self):
+        pet, *_ = self.store.transact(NOW)
+        self.assertFalse(pet.settings["roaming"])
+        # Legacy save without roaming key normalizes cleanly to False.
+        legacy = pet.to_dict()
+        legacy["settings"] = {"notifications": True, "mode": "cozy"}
+        with self.store.connect() as db:
+            db.execute("UPDATE pets SET state=?", (json.dumps(legacy),))
+        restored, *_ = Store(self.path).transact(NOW)
+        self.assertFalse(restored.settings["roaming"])
+        # CLI roam on / toggle / off persist across transactions.
+        res = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "roam", "on"],
+                             text=True, capture_output=True, check=True)
+        self.assertTrue(json.loads(res.stdout)["settings"]["roaming"])
+        res = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "roam", "toggle"],
+                             text=True, capture_output=True, check=True)
+        self.assertFalse(json.loads(res.stdout)["settings"]["roaming"])
+        res = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "roam", "toggle"],
+                             text=True, capture_output=True, check=True)
+        self.assertTrue(json.loads(res.stdout)["settings"]["roaming"])
+
     def test_backup_is_restorable_and_never_overwrites(self):
         original, *_ = self.store.transact(NOW, name="Crumb")
         backup = Path(self.temp.name) / "crumb.sqlite3"

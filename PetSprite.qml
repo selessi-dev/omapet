@@ -22,6 +22,7 @@ Canvas {
     property int frame: 0
     property bool animate: true
     property bool reducedMotion: false
+    property bool facingRight: false
 
     readonly property bool livelyMood: mood === "walk" || mood === "fetch" || mood === "play" ||
         mood === "happy" || mood === "eat" || mood === "trick" || mood === "attention"
@@ -52,6 +53,7 @@ Canvas {
     onInkChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
+    onFacingRightChanged: requestPaint()
     onReducedMotionChanged: {
         if (reducedMotion) frame = 0
         requestPaint()
@@ -91,11 +93,20 @@ Canvas {
 
         if (animal) {
             const art = spriteModule(species)
+            if (facingRight) {
+                c.save()
+                c.translate(grid, 0)
+                c.scale(-1, 1)
+            }
             for (const pixel of art.pixels(mood, frame, detailed, trick)) {
                 const px = pixel[0]
                 const py = pixel[1]
                 const color = Coat.colorFor(pixel[2], Math.floor(px * 16 / grid), Math.floor(py * 16 / grid), palette, pattern, species)
                 fill(color, px, py, 1, 1)
+            }
+            if (facingRight) {
+                c.restore()
+                lastStyle = ""
             }
         } else {
             c.save()
@@ -127,8 +138,11 @@ Canvas {
         }
 
         // Props use canvas coordinates directly so they stay strictly within bounds.
+        // Mirror directional props (bowl, ball, thermometer) when facing right, but keep sleep 'Z' upright.
+        const mirrorProps = animal && facingRight && mood !== "sleep" && mood !== "sleepy"
         for (const prop of Props.rectangles(mood, frame, animal, detailed, white, fur, toy, trick)) {
-            fill(prop[0], prop[1], prop[2], prop[3], prop[4])
+            const px = mirrorProps ? (grid - prop[1] - prop[3]) : prop[1]
+            fill(prop[0], px, prop[2], prop[3], prop[4])
         }
     }
 }

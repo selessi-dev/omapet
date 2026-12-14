@@ -24,6 +24,8 @@ Item {
     })
     property bool awaitingAction: false
     property bool actionResponded: false
+    signal desktopToss(string toy)
+    signal desktopTreat()
     readonly property string error: actionError || streamError
     readonly property bool busy: action.running
     readonly property string executable: decodeURIComponent(Qt.resolvedUrl("omapet").toString().replace(/^file:\/\//, ""))
@@ -101,6 +103,26 @@ Item {
         return true
     }
 
+    function requestRoaming(mode) {
+        if (["on", "off", "toggle"].indexOf(mode) < 0 || action.running) return false
+        care(["roam", mode])
+        return true
+    }
+
+    function requestDesktopToss() {
+        if (!pet || pet.kind !== "pet" || pet.sleeping) return false
+        if (!pet.settings?.roaming && !action.running) care(["roam", "on"])
+        desktopToss(pet.inventory?.selected ?? "ball")
+        return true
+    }
+
+    function requestDesktopTreat() {
+        if (!pet || pet.kind !== "pet" || pet.sleeping) return false
+        if (!pet.settings?.roaming && !action.running) care(["roam", "on"])
+        desktopTreat()
+        return true
+    }
+
     function requestInventory(actionName, item) {
         if (["buy", "select", "place"].indexOf(actionName) < 0 || action.running) return false
         care([actionName, item])
@@ -138,6 +160,15 @@ Item {
         }
         function notifications(enabled: bool): string {
             return root.requestNotifications(enabled) ? "started" : "unavailable"
+        }
+        function roam(mode: string): string {
+            return root.requestRoaming(mode) ? "started" : "unavailable"
+        }
+        function toss(): string {
+            return root.requestDesktopToss() ? "started" : "unavailable"
+        }
+        function dropTreat(): string {
+            return root.requestDesktopTreat() ? "started" : "unavailable"
         }
         function buy(item: string): string {
             return root.requestInventory("buy", item) ? "started" : "unavailable"

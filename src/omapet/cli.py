@@ -27,6 +27,7 @@ def main():
             command.add_argument("name")
     sub.add_parser("name").add_argument("name")
     sub.add_parser("notifications").add_argument("enabled", choices=("on", "off"))
+    sub.add_parser("roam").add_argument("roam_mode", choices=("on", "off", "toggle"))
     sub.add_parser("backup").add_argument("destination")
     args = parser.parse_args()
     try:
@@ -44,6 +45,7 @@ def main():
                 now, action=args.command if args.command in ACTIONS else None, item=getattr(args, "item", None),
                 name=getattr(args, "name", None),
                 notifications=(args.enabled == "on") if hasattr(args, "enabled") else None,
+                roaming=({"on": True, "off": False, "toggle": "toggle"}[args.roam_mode] if hasattr(args, "roam_mode") else None),
                 claim_notice=args.command == "stream", select_pet=getattr(args, "pet_id", None),
                 adopt_species=getattr(args, "species", None), hatch_name=getattr(args, "name", None) if args.command == "hatch" else None,
                 check_in=args.command == "check-in")

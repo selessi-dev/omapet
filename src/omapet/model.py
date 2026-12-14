@@ -120,7 +120,7 @@ class Pet:
     reaction_until: float = 0
     walk_until: float = 0
     last_notification: float = 0
-    settings: dict = field(default_factory=lambda: {"notifications": True, "mode": "cozy"})
+    settings: dict = field(default_factory=lambda: {"notifications": True, "mode": "cozy", "roaming": False})
     appearance: dict = field(default_factory=classic_appearance)
     room: dict = field(default_factory=default_room)
     inventory: dict = field(default_factory=default_inventory)
@@ -137,6 +137,14 @@ class Pet:
             raise ValueError(f"Unknown trick: {self.trick}")
         if (self.training == 3) != bool(self.trick):
             raise ValueError("Completed training must have its signature trick")
+        if not isinstance(self.settings, dict):
+            raise ValueError("Invalid pet settings")
+        self.settings = dict(self.settings)
+        self.settings.setdefault("notifications", True)
+        self.settings.setdefault("mode", "cozy")
+        self.settings.setdefault("roaming", False)
+        if not isinstance(self.settings["roaming"], bool):
+            raise ValueError("Roaming setting must be boolean")
         if isinstance(self.walk_until, bool) or not isinstance(self.walk_until, (int, float)) or self.walk_until < 0:
             raise ValueError("Invalid visual walk deadline")
 
