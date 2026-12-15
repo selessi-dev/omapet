@@ -42,19 +42,36 @@ The default persistent save lives at `$XDG_STATE_HOME/omapet/pet.sqlite3` (falli
 
 ## Install into Omarchy
 
-Clone the repository and enter its directory:
+Install and enable Omapet directly from GitHub:
+
+```sh
+omarchy plugin add https://github.com/dpass47/omapet.git --enable
+```
+
+Update or remove the Git-managed plugin:
+
+```sh
+omarchy plugin update dante.omapet
+omarchy plugin remove dante.omapet
+```
+
+Removing the plugin does not delete your pet save. If Omapet is already installed
+using the local installer below, remove that installation before adding it from
+GitHub; Omarchy will not overwrite an existing plugin.
+
+### Install from a local checkout
+
+For development or to specify an alternate database, clone the repository and
+use the local installer:
 
 ```sh
 git clone https://github.com/dpass47/omapet.git
 cd omapet
-```
-
-Install the self-contained user plugin (`dante.omapet`) into `~/.config/omarchy/plugins/dante.omapet`:
-
-```sh
 ./omapet-install install
 # Replace an existing install:
 ./omapet-install install --replace
+# Optional: use a different save:
+./omapet-install install --db /path/to/pet.sqlite3
 # Remove plugin (never deletes your pet save):
 ./omapet-install uninstall
 ```
