@@ -106,8 +106,12 @@ class Store:
                 unlocked_ids.add("cottage")
 
             prev_updated = min((p.updated_at for p in pets), default=now)
+            bond_row = db.execute("SELECT value FROM app_state WHERE key='bonds_updated_at'").fetchone()
+            bond_updated = float(bond_row["value"]) if bond_row else prev_updated
             events = {pet.id: advance(pet, now) for pet in pets}
-            advance_house_bonds(pets, max(0.0, now - prev_updated))
+            advance_house_bonds(pets, max(0.0, now - bond_updated))
+            db.execute("INSERT INTO app_state(key,value) VALUES('bonds_updated_at',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                       (str(max(now, bond_updated)),))
 
             if start_pet is not None:
                 start_species, start_name = start_pet

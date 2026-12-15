@@ -36,8 +36,20 @@ prune_backups() {
     if ((${#old[@]} > 0)); then rm -rf -- "${old[@]}"; fi
 }
 
-install_plugin() {
-    local replace=false replaced=false database=""
+install_plugin() (
+    local replace=false replaced=false database="" stage="" previous="" installed=false complete=false
+    cleanup_install() {
+        local status=$?
+        if ! "$complete"; then
+            if "$installed"; then rm -rf -- "$plugin_dir"; fi
+            if [[ -n "$previous" && -e "$previous" ]]; then
+                mv -- "$previous" "$plugin_dir" || printf '%s\n' "Restore the previous plugin manually from $previous." >&2
+            fi
+        fi
+        if [[ -n "$stage" && -d "$stage" ]]; then rm -rf -- "$stage"; fi
+        exit "$status"
+    }
+    trap cleanup_install EXIT
     while (($#)); do
         case "$1" in
             --replace) replace=true ;;
@@ -67,14 +79,13 @@ install_plugin() {
             printf '%s\n' "Refusing to overwrite $plugin_dir; use --replace." >&2
             return 1
         fi
-        backup_layout
-        omarchy plugin remove "$plugin_id" --yes
         replaced=true
-    else
-        backup_layout
     fi
 
-    install -d -- "$plugin_dir"
+    install -d -- "$(dirname -- "$plugin_dir")"
+    stage="$(mktemp -d "$(dirname -- "$plugin_dir")/.${plugin_id}.stage.XXXXXXXX")"
+    local target="$plugin_dir"
+    plugin_dir="$stage"
     cp -- "$root_dir/manifest.json" "$root_dir/Service.qml" "$root_dir/BarWidget.qml" \
         "$root_dir/PetPanel.qml" "$root_dir/PetSprite.qml" "$root_dir/EggSprite.qml" \
         "$root_dir/RoamingPet.qml" "$root_dir/omapet" "$root_dir/desktop-context" "$plugin_dir/"
@@ -98,16 +109,28 @@ install_plugin() {
     fi
 
     omarchy plugin validate "$plugin_dir"
+    plugin_dir="$target"
+    backup_layout
+    if "$replaced"; then
+        previous="$(mktemp -d "$(dirname -- "$plugin_dir")/.${plugin_id}.bak.XXXXXXXX")"
+        rmdir -- "$previous"
+        mv -- "$plugin_dir" "$previous"
+    fi
+    mv -- "$stage" "$plugin_dir"
+    stage=""
+    installed=true
     if command -v omarchy-shell >/dev/null; then
         omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
     fi
-    omarchy plugin enable "$plugin_id" --section right
     if "$replaced"; then
         omarchy restart shell
+    else
+        omarchy plugin enable "$plugin_id" --section right
     fi
+    complete=true
     prune_backups
     printf '%s\n' "Installed $plugin_id. Removing it never deletes your pet save."
-}
+)
 
 uninstall_plugin() {
     require_omarchy

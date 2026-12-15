@@ -42,6 +42,13 @@ The default persistent save lives at `$XDG_STATE_HOME/omapet/pet.sqlite3` (falli
 
 ## Install into Omarchy
 
+Clone the repository and enter its directory:
+
+```sh
+git clone https://github.com/dpass47/omapet.git
+cd omapet
+```
+
 Install the self-contained user plugin (`dante.omapet`) into `~/.config/omarchy/plugins/dante.omapet`:
 
 ```sh
@@ -86,3 +93,7 @@ omarchy agent look plugin .
 - `assets/*.js`: code-native pixel art, coat palettes/patterns, props, room styles, toys, and furniture metadata.
 
 See [ROADMAP.md](ROADMAP.md) for planned features and design milestones.
+
+## License
+
+[MIT](LICENSE)

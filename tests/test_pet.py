@@ -657,6 +657,7 @@ class StorageTests(unittest.TestCase):
 
     def test_harmony_breeding_inherits_genetics_and_builds_family_tree(self):
         biscuit, *_ = self.store.transact(NOW, name="Biscuit")
+        biscuit.born_at -= 15 * 24 * HOUR
         biscuit.inventory["buttons"] = 20
         biscuit.affection = 80
         biscuit.preferences["treat_known"] = True
@@ -668,6 +669,7 @@ class StorageTests(unittest.TestCase):
         _, _, _, _, roster, _, _ = self.store.transact(NOW, adopt_species="dog")
         egg_id = roster[1]["egg"]["id"]
         clover, *_ = self.store.transact(NOW + 2 * HOUR, select_pet=egg_id, hatch_name="Clover")
+        clover.born_at -= 15 * 24 * HOUR
         clover.affection = 80
         clover.preferences["treat_known"] = True
         with self.store.connect() as db:
@@ -698,6 +700,43 @@ class StorageTests(unittest.TestCase):
         # Breeding cooldown prevents immediate repeat nest
         with self.assertRaises(ValueError):
             self.store.transact(NOW + 10 * HOUR + 30, breed=True)
+
+    def test_pair_bonds_are_independent_of_poll_frequency_and_clock_rollback(self):
+        a = Pet.create(NOW, "A")
+        b = Pet.create(NOW, "B")
+        other = Store(Path(self.temp.name) / "other.sqlite3")
+        for store in (self.store, other):
+            with store.connect() as db:
+                for pet in (a, b):
+                    db.execute("INSERT INTO pets(id,state) VALUES(?,?)", (pet.id, json.dumps(pet.to_dict())))
+        for seconds in range(5, 61, 5):
+            self.store.transact(NOW + seconds)
+        other.transact(NOW + 60)
+        def bond(store):
+            with store.connect() as db:
+                state = json.loads(db.execute("SELECT state FROM pets WHERE id=?", (a.id,)).fetchone()[0])
+                return state["pair_bonds"][b.id]
+        self.assertAlmostEqual(bond(self.store), bond(other))
+        self.store.transact(NOW + 30)
+        self.store.transact(NOW + 60)
+        self.assertAlmostEqual(bond(self.store), bond(other))
+
+    def test_breeding_requires_two_adults(self):
+        a = Pet.create(NOW, "A")
+        b = Pet.create(NOW, "B")
+        for pet in (a, b):
+            pet.affection = 100
+            pet.preferences["treat_known"] = True
+        with self.store.connect() as db:
+            for pet in (a, b):
+                db.execute("INSERT INTO pets(id,state) VALUES(?,?)", (pet.id, json.dumps(pet.to_dict())))
+        _, _, _, _, _, _, houses = self.store.transact(NOW + 60)
+        self.assertFalse(houses["breeding"]["eligible"])
+        self.assertIn("adult", houses["breeding"]["reason"])
+        with self.assertRaises(ValueError):
+            self.store.transact(NOW + 60, breed=True)
+        _, _, _, _, _, _, houses = self.store.transact(NOW + 14 * 24 * HOUR)
+        self.assertTrue(houses["breeding"]["eligible"])
 
     def test_invalid_action_rolls_back(self):
         self.store.transact(NOW)
@@ -886,6 +925,31 @@ class NotificationTests(unittest.TestCase):
 
 
 class InstallerTests(unittest.TestCase):
+    def test_replace_preserves_old_plugin_on_validation_or_restart_failure(self):
+        project = Path(__file__).parent.parent
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            bin_dir = home / "bin"
+            bin_dir.mkdir()
+            fake = bin_dir / "omarchy"
+            fake.write_text("""#!/usr/bin/env bash
+if [[ "$FAIL_AT" == validate && "$1 $2" == "plugin validate" ]]; then exit 1; fi
+if [[ "$FAIL_AT" == restart && "$1 $2" == "restart shell" ]]; then exit 1; fi
+""")
+            fake.chmod(0o755)
+            plugin = home / "config/omarchy/plugins/dante.omapet"
+            plugin.mkdir(parents=True)
+            (plugin / "old-file").write_text("previous installation")
+            env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "config"),
+                                "PATH": f"{bin_dir}:/usr/bin:/bin"}
+            for failure in ("validate", "restart"):
+                with self.subTest(failure=failure):
+                    result = subprocess.run([project / "omapet-install", "install", "--replace"],
+                                            env=env | {"FAIL_AT": failure}, text=True, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual((plugin / "old-file").read_text(), "previous installation")
+                    self.assertFalse(list(plugin.parent.glob(".dante.omapet.stage.*")))
+
     def test_install_requires_omarchy_before_creating_files(self):
         project = Path(__file__).parent.parent
         with tempfile.TemporaryDirectory() as temp:

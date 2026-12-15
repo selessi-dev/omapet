@@ -395,7 +395,7 @@ def advance_house_bonds(pets, elapsed_seconds):
     if elapsed_seconds <= 0:
         return
     hours = min(8.0, elapsed_seconds / HOUR)
-    gain = round(hours * 2.5, 3)
+    gain = hours * 2.5
     if gain <= 0:
         return
     for i, a in enumerate(pets):
@@ -460,7 +460,7 @@ def best_breeding_pair(pets, house_id, house_member_count, max_house_size, now):
     candidates = []
     for i, a in enumerate(house_pets):
         for b in house_pets[i + 1:]:
-            if a.species != b.species:
+            if a.species != b.species or a.stage != "adult" or b.stage != "adult":
                 continue
             score, factors = pair_harmony(a, b)
             on_cooldown = now < a.breed_cooldown_until or now < b.breed_cooldown_until
@@ -468,7 +468,7 @@ def best_breeding_pair(pets, house_id, house_member_count, max_house_size, now):
     if not candidates:
         return {
             "eligible": False, "ready": False, "harmony": 0, "pair": [], "species": "",
-            "factors": [], "reason": "Share a house with two pets of the same breed to build Harmony.",
+            "factors": [], "reason": "Share a house with two adult pets of the same breed to build Harmony.",
         }
     candidates.sort(key=lambda item: (item[1], -item[0]))
     score, on_cooldown, a, b, factors = candidates[0]
