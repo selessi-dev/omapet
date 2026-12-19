@@ -7,7 +7,7 @@ Gentle Rhythm rules:
 """
 from datetime import datetime
 import math
-from .model import DAILY_BUTTON_LIMIT, FURNITURE, ROOM_STYLES, SIGNATURE_TRICKS, SPECIES, TOYS, TREATS
+from .model import DAILY_BUTTON_LIMIT, ROOM_STYLES, SIGNATURE_TRICKS, SPECIES, TOYS, TREATS
 
 
 def _validate_now(now):
@@ -17,7 +17,7 @@ def _validate_now(now):
 HOUR = 3600
 STEP = 60
 OFFLINE_CAP = 8 * HOUR
-ACTIONS = ("feed", "treat", "pet", "play", "fetch", "walk", "train", "room", "buy", "select", "place", "clean", "medicine", "sleep", "wake")
+ACTIONS = ("feed", "treat", "pet", "play", "fetch", "walk", "train", "room", "buy", "select", "clean", "medicine", "sleep", "wake")
 
 PERSONALITY = {
     "curious": {
@@ -226,7 +226,7 @@ def act(p, action, now, item=None):
             unit = "min" if mins == 1 else "mins"
             return events, f"{p.name} is still savoring that — ready in {mins} {unit}."
         return events, f"{p.name} is still enjoying that — ready in {remaining}s."
-    if p.sleeping and action not in ("wake", "clean", "medicine", "room", "buy", "select", "place", "sleep"):
+    if p.sleeping and action not in ("wake", "clean", "medicine", "room", "buy", "select", "sleep"):
         return events, f"{p.name} is asleep. Let them rest, or wake them first."
     messages = {
         "feed": "munches happily, then saves a crumb for later.",
@@ -239,7 +239,6 @@ def act(p, action, now, item=None):
         "room": "looks around their newly arranged room.",
         "buy": "adds a new toy to their basket.",
         "select": "chooses a favorite toy for now.",
-        "place": "arranges the room just so.",
         "clean": "shakes out a fluffy coat after a cozy brush!",
         "medicine": "is already cozy and healthy—no medicine needed!",
         "sleep": "gets tucked in for a long nap.",
@@ -321,26 +320,18 @@ def act(p, action, now, item=None):
         p.room["style"] = style
         messages["room"] = f"settles into the {style} room."
     elif action == "buy":
-        catalog = TOYS if item in TOYS else FURNITURE if item in FURNITURE else None
-        if catalog is None:
-            raise ValueError(f"Unknown shop item: {item}")
-        owned = p.inventory["items"] if catalog is TOYS else p.room["furniture"]
-        if item in owned:
-            return events, f"{p.name} already has that {catalog[item]['label'].lower()}."
-        price = catalog[item]["price"]
+        if item not in TOYS:
+            raise ValueError(f"Unknown toy: {item}")
+        if item in p.inventory["items"]:
+            return events, f"{p.name} already has that {TOYS[item]['label'].lower()}."
+        price = TOYS[item]["price"]
         if p.inventory["buttons"] < price:
-            return events, f"{p.name} needs {price} buttons for the {catalog[item]['label'].lower()}."
+            return events, f"{p.name} needs {price} buttons for the {TOYS[item]['label'].lower()}."
         p.inventory["buttons"] -= price
-        if catalog is TOYS:
-            p.inventory["items"].append(item)
-            p.inventory["selected"] = item
-            event(events, now, "TOY_ADDED", f"{p.name} brought home a {catalog[item]['label'].lower()}.", "inventory")
-            messages["buy"] = f"brings home a {catalog[item]['label'].lower()}."
-        else:
-            p.room["furniture"].append(item)
-            p.room["placed"].append(item)
-            event(events, now, "FURNITURE_ADDED", f"{p.name} arranged a {catalog[item]['label'].lower()} in the room.", "room")
-            messages["buy"] = f"brings home a {catalog[item]['label'].lower()} for the room."
+        p.inventory["items"].append(item)
+        p.inventory["selected"] = item
+        event(events, now, "TOY_ADDED", f"{p.name} brought home a {TOYS[item]['label'].lower()}.", "inventory")
+        messages["buy"] = f"brings home a {TOYS[item]['label'].lower()}."
     elif action == "select":
         if item not in TOYS:
             raise ValueError(f"Unknown toy: {item}")
@@ -348,17 +339,6 @@ def act(p, action, now, item=None):
             return events, f"{p.name} does not have that {TOYS[item]['label'].lower()} yet."
         p.inventory["selected"] = item
         messages["select"] = f"chooses the {TOYS[item]['label'].lower()} for now."
-    elif action == "place":
-        if item not in FURNITURE:
-            raise ValueError(f"Unknown furniture: {item}")
-        if item not in p.room["furniture"]:
-            return events, f"{p.name} does not have that {FURNITURE[item]['label'].lower()} yet."
-        if item in p.room["placed"]:
-            p.room["placed"].remove(item)
-            messages["place"] = f"puts the {FURNITURE[item]['label'].lower()} away for now."
-        else:
-            p.room["placed"].append(item)
-            messages["place"] = f"sets out the {FURNITURE[item]['label'].lower()}."
     elif action == "train":
         if p.energy < 20:
             return events, f"{p.name} needs more energy before practicing a trick."
@@ -400,7 +380,7 @@ def act(p, action, now, item=None):
     resolve_satisfied_calls(p, events, now)
     p.cooldowns[action] = now + {
         "treat": 5 * 60, "play": 90, "fetch": 120, "walk": 5 * 60,
-        "train": 10 * 60, "pet": 30, "room": 0, "buy": 0, "select": 0, "place": 0,
+        "train": 10 * 60, "pet": 30, "room": 0, "buy": 0, "select": 0,
     }.get(action, 10)
     p.reaction = {"feed": "eat", "treat": "eat", "pet": "happy", "play": "play", "fetch": "fetch", "walk": "walk", "train": "trick", "clean": "happy"}.get(action, "idle")
     p.reaction_until = now + 12
@@ -467,11 +447,11 @@ def pair_harmony(a, b):
     if fav_count > 0:
         factors.append("Favorites discovered")
 
-    # 5. Cozy Room Furniture (0..15)
-    placed = set(a.room.get("placed", [])) | set(b.room.get("placed", []))
-    room_pts = min(15.0, len(placed) * 5.0)
-    if placed:
-        factors.append("Cozy room decor")
+    # 5. Toy basket variety (0..15): extra toys beyond the starter ball
+    extra_toys = len((set(a.inventory.get("items", [])) | set(b.inventory.get("items", []))) - {"ball"})
+    room_pts = min(15.0, extra_toys * 5.0)
+    if extra_toys:
+        factors.append("Toy basket")
 
     score = int(round(min(100.0, bond_pts + pair_pts + pers_pts + fav_pts + room_pts)))
     return score, factors
@@ -503,7 +483,7 @@ def best_breeding_pair(pets, house_id, house_member_count, max_house_size, now):
         reason = f"{a.name} & {b.name} are resting after their recent nest."
         ready = False
     elif score < BREEDING_HARMONY_THRESHOLD:
-        reason = f"Build a bit more Bond, treats, or room decor ({score}% / {BREEDING_HARMONY_THRESHOLD}% Harmony)."
+        reason = f"Build a bit more Bond, treats, or toys ({score}% / {BREEDING_HARMONY_THRESHOLD}% Harmony)."
         ready = False
     else:
         reason = ""

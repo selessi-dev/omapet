@@ -86,15 +86,15 @@ removed in Stage 3 cleanup.
 | `buy rope` | Spends 2 buttons on Rope and selects it. |
 | `buy bell` | Spends 3 buttons on Bell and selects it. |
 | `select ball\|rope\|bell` | Selects an owned toy for play/fetch wording and props. |
-| `buy cushion` | Spends 2 buttons and auto-places Cushion. |
-| `buy shelf` | Spends 3 buttons and auto-places Shelf. |
-| `buy stool` | Spends 4 buttons and auto-places Stool. |
-| `place cushion\|shelf\|stool` | Toggles placement of an owned furniture item. |
+| `buy feather` | Spends 2 buttons and equips Feather Wand. |
+| `buy squeaky` | Spends 3 buttons and equips Squeaky Plush. |
+| `buy yarn` | Spends 4 buttons and equips Yarn Ball. |
+| `select <toy>` | Equips an owned toy. |
 
 Every pet starts with Ball. Buttons are pet-owned, bounded to 99, and are not a
 score, rank, achievement, or care resource. Toys and furniture never alter care
 values, growth, health, personality, background rates, or desktop behavior.
-Furniture is fixed-position popup art only: there is no placement grid or
+Toys are popup art only: there is no placement grid or
 freeform positioning.
 
 ## History, Stream, And Integration
@@ -116,7 +116,7 @@ omarchy-shell omapet care pet
 omarchy-shell omapet treat salmon
 omarchy-shell omapet buy rope
 omarchy-shell omapet select rope
-omarchy-shell omapet place cushion
+omarchy-shell omapet select feather
 omarchy-shell omapet notifications false
 omarchy-shell omapet roam toggle
 omarchy-shell omapet toss

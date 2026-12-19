@@ -11,7 +11,7 @@ function asset(name) {
     return context
 }
 
-const coat = asset("Coat"), props = asset("Props"), room = asset("Room"), furniture = asset("Furniture")
+const coat = asset("Coat"), props = asset("Props"), room = asset("Room"), toys = asset("Toys")
 const speciesList = [
     ["dog", "Dog"],
     ["labrador", "Labrador"],
@@ -106,9 +106,9 @@ for (const mood of moods) {
     }
 }
 
-for (const [id, price] of [["cushion", 2], ["shelf", 3], ["stool", 4]]) {
-    assert.equal(furniture.infoFor(id).price, price)
-    assert.equal(typeof furniture.infoFor(id).label, "string")
+for (const [id, price] of [["ball", 0], ["rope", 2], ["bell", 3], ["feather", 2], ["squeaky", 3], ["yarn", 4]]) {
+    assert.equal(toys.infoFor(id).price, price)
+    assert.equal(typeof toys.infoFor(id).label, "string")
 }
 
 function colorDistance(a, b) {
@@ -125,6 +125,16 @@ for (const themeName of ["cottage", "cabin", "garden", "loft"]) {
         assert(Math.max(colorDistance(bowl[0][0], style.floor), colorDistance(bowl[1][0], style.floor)) >= 120,
             `bowl contrasts with ${themeName}/${styleName} floor`)
     }
+}
+
+for (const [hour, expected] of [[0, "night"], [5, "night"], [6, "sunny"], [12, "sunny"], [16, "sunny"], [17, "cozy"], [19, "cozy"], [20, "night"], [23, "night"]]) {
+    assert.equal(room.lightingForHour(hour), expected, `lightingForHour(${hour})`)
+    assert.equal(room.styleForTime(new Date(2026, 0, 1, hour), "loft").label, expected[0].toUpperCase() + expected.slice(1), `styleForTime(${hour})`)
+}
+for (const themeName of ["cottage", "cabin", "garden", "loft"]) {
+    assert.equal(room.styleForTime(new Date(2026, 0, 1, 9), themeName), room.styleFor({ style: "sunny" }, themeName))
+    assert.equal(room.styleForTime(new Date(2026, 0, 1, 18), themeName), room.styleFor({ style: "cozy" }, themeName))
+    assert.equal(room.styleForTime(new Date(2026, 0, 1, 22), themeName), room.styleFor({ style: "night" }, themeName))
 }
 
 console.log(`All ${speciesList.length} species grids, randomized coat palettes/patterns, poses, and prop bounds passed.`)

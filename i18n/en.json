@@ -52,9 +52,8 @@
   "treats.hint_unknown": "Find their favorite ★",
   "treats.hint_known": "Favorite: %1 ★",
   "treats.favorite_tip": "Favorite snack! Extra bond & joy",
-  "inventory.title": "Toys & room decor",
+  "inventory.title": "Toys",
   "inventory.equipped": "Equipped",
-  "inventory.placed": "Placed",
   "inventory.owned": "Owned",
   "inventory.price": {
     "one": "%1 button",

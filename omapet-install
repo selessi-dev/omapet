@@ -93,8 +93,7 @@ install_plugin() (
     cp -- "$root_dir/assets/Blob.js" "$root_dir/assets/Dog.js" "$root_dir/assets/Labrador.js" \
         "$root_dir/assets/Golden.js" "$root_dir/assets/Poodle.js" "$root_dir/assets/Pug.js" \
         "$root_dir/assets/Cat.js" "$root_dir/assets/Coat.js" \
-        "$root_dir/assets/Props.js" "$root_dir/assets/Room.js" "$root_dir/assets/Toys.js" \
-        "$root_dir/assets/Furniture.js" "$plugin_dir/assets/"
+        "$root_dir/assets/Props.js" "$root_dir/assets/Room.js" "$root_dir/assets/Toys.js" "$plugin_dir/assets/"
     cp -- "$root_dir/i18n/en.json" "$plugin_dir/i18n/"
     cp -- "$root_dir/src/omapet/__init__.py" "$root_dir/src/omapet/cli.py" \
         "$root_dir/src/omapet/engine.py" "$root_dir/src/omapet/model.py" \

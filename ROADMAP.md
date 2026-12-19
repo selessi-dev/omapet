@@ -77,7 +77,7 @@ Evolve Omapet from a 3-slot roster into multiple cozy homes you can visit and cy
 
 - **Multiple Themed Houses (`houses` table in SQLite, automatic migration):**
   - Start with **Sunny Cottage**; unlock additional themed homes (**Pine Cabin**, **Sunlit Garden**, **Starlight Loft**) naturally through bonding and milestones.
-  - Each house supports a **family of 2–4 pets** (plus an active nest/baby slot), with its own room style, placed furniture, toys, and keepsakes.
+  - Each house supports a **family of 2–4 pets** (plus an active nest/baby slot), with its own room style, toys and keepsakes.
 - **House & Family Switcher:**
   - Clean house selector + family member strip in the popup so you can check in on your Beagle family in the Cottage, then flip over to your Cat family in the Loft.
   - Choose whether your **active pet** or **house pair** strolls on the desktop.
@@ -93,7 +93,7 @@ Let pet families grow naturally with meaningful, non-grindy breeding mechanics.
   - Two adult pets of the same species sharing a house build **Pair Bond** alongside your personal **Bond** with each pet.
 - **What Influences Breeding Chance & Rarity:**
   - **Bond & Pair Harmony:** High personal bond, time spent together in the same house, and complementary personalities (`curious` / `cozy` / `bouncy`).
-  - **Cozy Care & Favorites:** Giving favorite treats, playing together, and having cozy house furniture (e.g., soft cushion/bed) noticeably boosts **Harmony** and rare-mutation odds.
+  - **Cozy Care & Favorites:** Giving favorite treats, playing together, and having a varied toy basket noticeably boosts **Harmony** and rare-mutation odds.
   - **User Control:** When harmony peaks, the house offers a cozy *"Welcome a new arrival?"* prompt (so houses never fill unexpectedly).
 - **Genetic Inheritance & Mutations:**
   - Puppies and kittens blend or inherit parent base coats (HSL/RGB blending via `Coat.fromHex` or dominant/recessive allele picks), patterns, and markings.

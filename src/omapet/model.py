@@ -17,12 +17,12 @@ TOYS = {
     "ball": {"label": "Ball", "price": 0},
     "rope": {"label": "Rope", "price": 2},
     "bell": {"label": "Bell", "price": 3},
+    "feather": {"label": "Feather Wand", "price": 2},
+    "squeaky": {"label": "Squeaky Plush", "price": 3},
+    "yarn": {"label": "Yarn Ball", "price": 4},
 }
-FURNITURE = {
-    "cushion": {"label": "Cushion", "price": 2},
-    "shelf": {"label": "Shelf", "price": 3},
-    "stool": {"label": "Stool", "price": 4},
-}
+# Former room-decor items, converted to toys when an old save loads.
+LEGACY_FURNITURE_TO_TOY = {"cushion": "squeaky", "shelf": "feather", "stool": "yarn"}
 TREATS = {
     "biscuit": {"label": "Peanut Biscuit"},
     "salmon": {"label": "Salmon Bite"},
@@ -104,14 +104,12 @@ def normalize_room(value):
         raise ValueError(f"Unknown room style: {value['style']}")
     if value["keepsake"] not in ("none", *KEEPSAKES):
         raise ValueError(f"Unknown hearth keepsake: {value['keepsake']}")
-    if not isinstance(value["furniture"], list) or len(value["furniture"]) != len(set(value["furniture"])):
-        raise ValueError("Room furniture must be unique")
-    if not isinstance(value["placed"], list) or len(value["placed"]) != len(set(value["placed"])):
-        raise ValueError("Placed furniture must be unique")
-    if any(item not in FURNITURE for item in value["furniture"]) or any(item not in value["furniture"] for item in value["placed"]):
-        raise ValueError("Unknown or unowned room furniture")
+    if not isinstance(value["furniture"], list) or not isinstance(value["placed"], list):
+        raise ValueError("Room furniture must be a list")
+    # Decor was retired in favour of toys; Pet.__post_init__ converts any
+    # legacy ids into owned toys before this runs, so both lists end up empty.
     return {"version": 3, "style": value["style"], "keepsake": value["keepsake"],
-            "furniture": list(value["furniture"]), "placed": list(value["placed"])}
+            "furniture": [], "placed": []}
 
 
 def default_inventory():
@@ -260,6 +258,16 @@ class Pet:
             if field == "calls" and any(not isinstance(v, dict) or isinstance(v.get("opened_at"), bool) or not isinstance(v.get("opened_at"), (int, float)) or not math.isfinite(v.get("opened_at", float("nan"))) or isinstance(v.get("deadline"), bool) or not isinstance(v.get("deadline"), (int, float)) or not math.isfinite(v.get("deadline", float("nan"))) for v in value.values()):
                 raise ValueError("Invalid call entry")
         validate_appearance(self.appearance)
+        # Migrate retired decor: each owned legacy item becomes its toy
+        # equivalent in the basket (once), then room furniture is cleared.
+        if isinstance(self.room, dict) and isinstance(self.room.get("furniture"), list):
+            legacy_toys = [LEGACY_FURNITURE_TO_TOY[i] for i in self.room["furniture"] if i in LEGACY_FURNITURE_TO_TOY]
+            if legacy_toys:
+                if isinstance(self.inventory, dict) and isinstance(self.inventory.get("items"), list):
+                    for toy in legacy_toys:
+                        if toy not in self.inventory["items"]:
+                            self.inventory["items"].append(toy)
+                self.room = {**self.room, "furniture": [], "placed": []}
         self.room = normalize_room(self.room)
         self.inventory = normalize_inventory(self.inventory)
         self.preferences = normalize_preferences(self.preferences, self.id, self.species)

@@ -21,8 +21,8 @@ Requires Python 3.10+ with SQLite (no pip dependencies) and Omarchy (`omarchy` C
 ./omapet room
 ./omapet buy rope
 ./omapet select rope
-./omapet buy cushion
-./omapet place cushion
+./omapet buy feather
+./omapet select feather
 ./omapet adopt dog
 ./omapet select-pet PET_ID
 ./omapet hatch NAME
@@ -84,7 +84,7 @@ omarchy-shell omapet care feed
 omarchy-shell omapet care walk
 omarchy-shell omapet buy rope
 omarchy-shell omapet select rope
-omarchy-shell omapet place cushion
+omarchy-shell omapet select feather
 omarchy-shell omapet notifications false
 ```
 

@@ -38,6 +38,18 @@ function styleFor(room, houseTheme) {
     return theme[room && room.style] || theme.sunny
 }
 
+// Local-time lighting: day 06:00-16:59, sunset 17:00-19:59, night 20:00-05:59.
+function lightingForHour(hour) {
+    if (hour >= 6 && hour < 17) return "sunny"
+    if (hour >= 17 && hour < 20) return "cozy"
+    return "night"
+}
+
+function styleForTime(date, houseTheme) {
+    const theme = houseThemes[houseTheme] || houseThemes.cottage
+    return theme[lightingForHour(date ? date.getHours() : 12)] || theme.sunny
+}
+
 function keepsakeFor(room) {
     return keepsakes[room && room.keepsake] || keepsakes.none
 }

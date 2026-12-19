@@ -18,7 +18,7 @@ def main():
     for cmd in ("status", "history", "stream", "waybar", "select-pet", "adopt", "hatch", "check-in",
                 "select-house", "unlock-house", "move-pet", "breed", *ACTIONS):
         command = sub.add_parser(cmd)
-        if cmd in ("buy", "select", "place"):
+        if cmd in ("buy", "select"):
             command.add_argument("item")
         if cmd == "treat":
             command.add_argument("item", nargs="?", default=None)

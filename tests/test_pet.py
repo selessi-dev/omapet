@@ -17,7 +17,7 @@ from uuid import UUID
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from omapet.engine import PERSONALITY, advance, act, HOUR
-from omapet.model import FURNITURE, KEEPSAKES, PERSONALITIES, SIGNATURE_TRICKS, TOYS, Pet, default_inventory, default_room, personality_for_id, room_for_id
+from omapet.model import KEEPSAKES, PERSONALITIES, SIGNATURE_TRICKS, TOYS, Pet, default_inventory, default_room, personality_for_id, room_for_id
 from omapet.notifications import send
 from omapet.presentation import snapshot, waybar
 from omapet.store import Store
@@ -190,23 +190,18 @@ class SimulationTests(unittest.TestCase):
             with self.subTest(room=room), self.assertRaises(ValueError):
                 Pet(**(pet.to_dict() | {"room": room}))
 
-    def test_furniture_purchase_and_placement_are_cosmetic(self):
+    def test_legacy_decor_migrates_to_toys_on_load(self):
         pet = Pet.create(NOW)
-        pet.inventory["buttons"] = FURNITURE["cushion"]["price"]
-        needs = tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection"))
-        events, message = act(pet, "buy", NOW, "cushion")
-        self.assertIn("cushion", message)
-        self.assertEqual(pet.room["furniture"], ["cushion"])
-        self.assertEqual(pet.room["placed"], ["cushion"])
-        self.assertEqual(pet.inventory["buttons"], 0)
-        self.assertTrue(any(event["kind"] == "FURNITURE_ADDED" for event in events))
-        act(pet, "place", NOW, "cushion")
-        self.assertEqual(pet.room["placed"], [])
-        act(pet, "place", NOW, "cushion")
-        self.assertEqual(pet.room["placed"], ["cushion"])
-        self.assertEqual(tuple(getattr(pet, key) for key in ("hunger", "happiness", "energy", "cleanliness", "health", "affection")), needs)
-        _, message = act(pet, "place", NOW, "stool")
-        self.assertIn("does not have", message)
+        pet.room["furniture"] = ["cushion", "shelf", "stool"]
+        pet.room["placed"] = ["cushion"]
+        restored = Pet(**pet.to_dict())
+        self.assertEqual(restored.room["furniture"], [])
+        self.assertEqual(restored.room["placed"], [])
+        self.assertEqual(set(restored.inventory["items"]), {"ball", "squeaky", "feather", "yarn"})
+        with self.assertRaises(ValueError):
+            act(restored, "buy", NOW, "cushion")
+        with self.assertRaises(ValueError):
+            act(restored, "place", NOW, "cushion")
 
     def test_keepsake_is_uuid_derived_and_cosmetic(self):
         pet_id = "00000000-0000-0000-0000-000000000001"
@@ -539,19 +534,19 @@ class StorageTests(unittest.TestCase):
         restored, *_ = Store(self.path).transact(NOW)
         self.assertEqual(restored.inventory["selected"], "rope")
 
-    def test_furniture_persists_through_cli(self):
+    def test_toy_persists_through_cli(self):
         pet, *_ = self.store.transact(NOW)
         pet.inventory["buttons"] = 2
         with self.store.connect() as db:
             db.execute("UPDATE pets SET state=?", (json.dumps(pet.to_dict()),))
-        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "buy", "cushion"],
+        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "buy", "feather"],
                                 text=True, capture_output=True, check=True)
         data = json.loads(result.stdout)
-        self.assertEqual(data["room"]["furniture"], ["cushion"])
-        self.assertEqual(data["room"]["placed"], ["cushion"])
-        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "place", "cushion"],
+        self.assertEqual(data["inventory"]["items"], ["ball", "feather"])
+        self.assertEqual(data["inventory"]["selected"], "feather")
+        result = subprocess.run([Path(__file__).parent.parent / "omapet", "--db", str(self.path), "--json", "select", "ball"],
                                 text=True, capture_output=True, check=True)
-        self.assertEqual(json.loads(result.stdout)["room"]["placed"], [])
+        self.assertEqual(json.loads(result.stdout)["inventory"]["selected"], "ball")
 
     def test_training_persists_and_cli_exposes_trick_state(self):
         self.store.transact(NOW)
@@ -661,8 +656,7 @@ class StorageTests(unittest.TestCase):
         biscuit.inventory["buttons"] = 20
         biscuit.affection = 80
         biscuit.preferences["treat_known"] = True
-        biscuit.room["furniture"] = ["cushion"]
-        biscuit.room["placed"] = ["cushion"]
+        biscuit.inventory["items"] = ["ball", "rope", "feather"]
         with self.store.connect() as db:
             db.execute("UPDATE pets SET state=?", (json.dumps(biscuit.to_dict()),))
         # Adopt and hatch a second Beagle (Clover) in Sunny Cottage
@@ -1028,7 +1022,7 @@ printf '%s\\n' "$*" >> "$HOME/commands"
             self.assertTrue((plugin / "assets/Props.js").is_file())
             self.assertTrue((plugin / "assets/Room.js").is_file())
             self.assertTrue((plugin / "assets/Toys.js").is_file())
-            self.assertTrue((plugin / "assets/Furniture.js").is_file())
+            self.assertFalse((plugin / "assets/Furniture.js").is_file())
             self.assertTrue((plugin / "src/omapet/appearance.py").is_file())
             self.assertFalse((plugin / "src/omapet/__pycache__").exists())
             self.assertNotIn(str(project), (plugin / "Service.qml").read_text())

@@ -174,7 +174,7 @@ Item {
     }
 
     function requestInventory(actionName, item) {
-        if (["buy", "select", "place"].indexOf(actionName) < 0 || action.running) return false
+        if (["buy", "select"].indexOf(actionName) < 0 || action.running) return false
         care([actionName, item])
         return true
     }
@@ -249,9 +249,6 @@ Item {
         }
         function select(item: string): string {
             return root.requestInventory("select", item) ? "started" : "unavailable"
-        }
-        function place(item: string): string {
-            return root.requestInventory("place", item) ? "started" : "unavailable"
         }
         function selectPet(petId: string): string {
             return root.requestPetSelection(petId) ? "started" : "unavailable"

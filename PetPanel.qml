@@ -4,7 +4,6 @@ import qs.Commons as Commons
 import qs.Ui as Ui
 import "assets/Room.js" as Room
 import "assets/Toys.js" as Toys
-import "assets/Furniture.js" as Furniture
 
 Column {
     id: root
@@ -20,8 +19,17 @@ Column {
     readonly property bool isOnboarding: pet?.kind === "onboarding"
     readonly property bool isPet: !isEgg && !isEmptyHouse && !isOnboarding
     readonly property string houseTheme: house?.theme ?? "cottage"
-    readonly property string lightingStyle: pet?.room?.style ?? "sunny"
-    readonly property var roomStyle: Room.styleFor(pet?.room, houseTheme)
+    // Volatile local-time lighting (day/sunset/night); stored room style is kept as a legacy preference only.
+    property var now: new Date()
+    readonly property string lightingStyle: Room.lightingForHour(now.getHours())
+    readonly property var roomStyle: Room.styleForTime(now, houseTheme)
+
+    Timer {
+        interval: 30000
+        repeat: true
+        running: true
+        onTriggered: root.now = new Date()
+    }
     readonly property var keepsake: Room.keepsakeFor(pet?.room)
 
     // Trimmed, homey navigation: just 3 tabs (hangout, home, family)
@@ -576,19 +584,6 @@ Column {
             Ui.Button {
                 width: 26; height: 24
                 horizontalPadding: 0; verticalPadding: 0
-                iconText: root.lightingStyle === "night" ? "󰖔" : "󰖨"
-                iconSize: Style.font.caption
-                background: Qt.rgba(0.08, 0.08, 0.11, 0.56)
-                foreground: "#f5efe6"
-                accent: root.contentAccent
-                enabled: !root.service?.busy
-                tooltipText: strings.t("room.light_tip").arg(root.roomStyle.label)
-                onClicked: if (root.service) root.service.care(["room"])
-            }
-
-            Ui.Button {
-                width: 26; height: 24
-                horizontalPadding: 0; verticalPadding: 0
                 iconText: root.pet?.sleeping ? "󰖨" : "󰤄"
                 iconSize: Style.font.caption
                 background: Qt.rgba(0.08, 0.08, 0.11, 0.56)
@@ -1070,7 +1065,7 @@ Column {
         }
     }
 
-    // --- TAB 2: HOME (Direct Toy & Decor Bag + Family Stroll + Memories!) ---
+    // --- TAB 2: HOME (Toy Basket + Family Stroll + Memories!) ---
     Column {
         visible: root.isPet && root.activeTab === "home"
         width: parent.width
@@ -1092,24 +1087,19 @@ Column {
 
             Repeater {
                 model: [
-                    { id: "ball",    kind: "toy",       icon: "󰔇" },
-                    { id: "rope",    kind: "toy",       icon: "󱋿" },
-                    { id: "bell",    kind: "toy",       icon: "󰂚" },
-                    { id: "cushion", kind: "furniture", icon: "󰒹" },
-                    { id: "shelf",   kind: "furniture", icon: "󱉟" },
-                    { id: "stool",   kind: "furniture", icon: "󱥝" }
+                    { id: "ball",    icon: "󰔇" },
+                    { id: "rope",    icon: "󱋿" },
+                    { id: "bell",    icon: "󰂚" },
+                    { id: "feather", icon: "🪶" },
+                    { id: "squeaky", icon: "🧸" },
+                    { id: "yarn",    icon: "🧶" }
                 ]
                 Ui.Button {
                     required property var modelData
-                    readonly property bool toy: modelData.kind === "toy"
-                    readonly property var itemInfo: toy ? Toys.infoFor(modelData.id) : Furniture.infoFor(modelData.id)
-                    readonly property bool owned: Boolean(toy
-                        ? (root.pet?.inventory?.items && root.pet.inventory.items.indexOf(modelData.id) >= 0)
-                        : (root.pet?.room?.furniture && root.pet.room.furniture.indexOf(modelData.id) >= 0))
-                    readonly property bool active: Boolean(toy
-                        ? root.pet?.inventory?.selected === modelData.id
-                        : (root.pet?.room?.placed && root.pet.room.placed.indexOf(modelData.id) >= 0))
-                    readonly property bool isFavToy: Boolean(toy && root.pet?.preferences?.favorite_toy === modelData.id)
+                    readonly property var itemInfo: Toys.infoFor(modelData.id)
+                    readonly property bool owned: Boolean(root.pet?.inventory?.items && root.pet.inventory.items.indexOf(modelData.id) >= 0)
+                    readonly property bool active: root.pet?.inventory?.selected === modelData.id
+                    readonly property bool isFavToy: Boolean(root.pet?.preferences?.favorite_toy === modelData.id)
                     width: Math.floor((parent.width - 2 * parent.spacing) / 3)
                     height: Style.space(32)
                     iconText: modelData.icon
@@ -1119,7 +1109,7 @@ Column {
                         : (itemInfo.label + " · " + Commons.I18n.formatNumber(itemInfo.price))
                     fontSize: Style.font.bodySmall
                     tooltipText: owned
-                        ? (active ? strings.t(toy ? "inventory.equipped" : "inventory.placed") : strings.t("inventory.owned"))
+                        ? (active ? strings.t("inventory.equipped") : strings.t("inventory.owned"))
                         : strings.tn("inventory.price", itemInfo.price).arg(Commons.I18n.formatNumber(itemInfo.price))
                     bordered: true; focusable: true
                     selected: active
@@ -1127,7 +1117,7 @@ Column {
                     enabled: root.pet !== null && !root.service?.busy && (owned || (root.pet?.inventory?.buttons || 0) >= itemInfo.price)
                     opacity: enabled ? 1.0 : 0.45
                     foreground: root.contentForeground; accent: root.contentAccent
-                    onClicked: root.service.care([owned ? (toy ? "select" : "place") : "buy", modelData.id])
+                    onClicked: root.service.care([owned ? "select" : "buy", modelData.id])
                 }
             }
         }
