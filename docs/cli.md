@@ -73,8 +73,10 @@ house). Every hatched pet advances normally even while unselected.
 
 Six species are adoptable: `dog` (Beagle), `labrador`, `golden`, `poodle`,
 `pug`, and `cat`. Eggs hatch after two hours and display in the bar/popup until
-named. Non-adoptable legacy entries in `species.json` (`blob`, `dinosaur`,
-`alien`, `giraffe`) have no art/UI path and are not adoptable.
+named. `blob` remains in `species.json` as a non-adoptable internal fallback
+only: it renders via `assets/Blob.js` and existing saves may reference it.
+`dinosaur`, `alien`, and `giraffe` had no art/UI path or references and were
+removed in Stage 3 cleanup.
 
 ## Hearth And Shop
 

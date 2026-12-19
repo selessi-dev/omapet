@@ -40,23 +40,5 @@
     "adoptable": false,
     "rates": {"hunger": 4.0, "happiness": -2.0, "energy": -3.0, "cleanliness": -2.5, "affection": -0.12},
     "stages": [[0, "baby"], [2, "child"], [7, "adolescent"], [14, "adult"]]
-  },
-  "dinosaur": {
-    "label": "Pocket T-rex",
-    "adoptable": false,
-    "rates": {"hunger": 4.0, "happiness": -2.0, "energy": -3.0, "cleanliness": -2.5, "affection": -0.12},
-    "stages": [[0, "baby"], [2, "child"], [7, "adolescent"], [14, "adult"]]
-  },
-  "alien": {
-    "label": "Pocket alien",
-    "adoptable": false,
-    "rates": {"hunger": 4.0, "happiness": -2.0, "energy": -3.0, "cleanliness": -2.5, "affection": -0.12},
-    "stages": [[0, "baby"], [2, "child"], [7, "adolescent"], [14, "adult"]]
-  },
-  "giraffe": {
-    "label": "Pocket giraffe",
-    "adoptable": false,
-    "rates": {"hunger": 4.0, "happiness": -2.0, "energy": -3.0, "cleanliness": -2.5, "affection": -0.12},
-    "stages": [[0, "baby"], [2, "child"], [7, "adolescent"], [14, "adult"]]
   }
 }

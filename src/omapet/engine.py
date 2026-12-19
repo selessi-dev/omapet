@@ -130,9 +130,13 @@ def advance(p, now):
         for call in p.calls.values():
             call["deadline"] += gap
         p.next_attention += gap
+    rates = SPECIES[p.species]["rates"]
+    # Hoist per-minute work out of clamp()/resolve_satisfied_calls() calls;
+    # semantics (floors, clamping, call-clearing order) are unchanged.
     while p.updated_at + STEP <= now:
         at = p.updated_at + STEP
-        night = datetime.fromtimestamp(at).hour >= 23 or datetime.fromtimestamp(at).hour < 7
+        hour = datetime.fromtimestamp(at).hour
+        night = hour >= 23 or hour < 7
         should_sleep = at < p.sleep_until or (night and at >= p.awake_until) or p.energy < 8
         if should_sleep and not p.sleeping:
             if offline:
@@ -143,21 +147,28 @@ def advance(p, now):
             p.sleeping = False
             event(events, at, "WAKE", f"{p.name} stretches and peeks out.")
         factor = 0.25 if offline else 1.0
-        for key, rate in SPECIES[p.species]["rates"].items():
-            if key == "energy" and p.sleeping:
-                p.energy += 14 / 60
-            elif key == "affection":
-                # Cozy bond never decays quickly; gentle floor protects earned friendship.
-                continue
-            else:
-                sleep_factor = 0.35 if p.sleeping else 1
-                setattr(p, key, getattr(p, key) + rate * factor * sleep_factor / 60)
+        sleep_factor = 0.35 if p.sleeping else 1
+        if p.sleeping:
+            p.energy += 14 / 60
+        else:
+            p.energy += rates["energy"] * factor * sleep_factor / 60
+        # affection never decays (gentle floor protects earned friendship).
+        p.hunger += rates["hunger"] * factor * sleep_factor / 60
+        p.happiness += rates["happiness"] * factor * sleep_factor / 60
+        p.cleanliness += rates["cleanliness"] * factor * sleep_factor / 60
         # Keep baseline comfort gentle (no starvation or misery floors)
-        p.hunger = min(80, p.hunger)
-        p.happiness = max(40, p.happiness)
-        p.cleanliness = max(25, p.cleanliness)
-        clamp(p)
-        resolve_satisfied_calls(p, events, at)
+        p.hunger = max(0, min(80, p.hunger))
+        p.happiness = max(40, min(100, p.happiness))
+        p.cleanliness = max(25, min(100, p.cleanliness))
+        p.energy = max(0, min(100, p.energy))
+        p.affection = max(0, min(100, p.affection))
+        p.health = 100
+        # resolve_satisfied_calls, inlined: hunger < 65, cleanliness > 35, health always.
+        if p.hunger < 65:
+            answer(p, events, at, "hunger")
+        if p.cleanliness > 35:
+            answer(p, events, at, "cleanliness")
+        answer(p, events, at, "health")
         if not offline:
             if p.hunger >= 65:
                 open_call(p, events, at, "hunger", f"{p.name} would love a tasty snack.", 2 * HOUR)

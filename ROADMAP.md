@@ -104,7 +104,7 @@ Let pet families grow naturally with meaningful, non-grindy breeding mechanics.
 
 ## Milestone 6 — Hardening & Quality-of-Life (in progress)
 
-The six-species roster is considered complete for now; new species (Corgi, Shiba Inu, Husky, Dachshund, Fox, Frog, Owl, T-rex) are deferred until hardening is done. `species.json` still lists non-adoptable legacy entries (`blob`, `dinosaur`, `alien`, `giraffe`) with no art/UI path — resolve or remove them.
+The six-species roster is considered complete for now; new species (Corgi, Shiba Inu, Husky, Dachshund, Fox, Frog, Owl, T-rex) are deferred until hardening is done. Stage 3 cleanup resolved the legacy entries: `dinosaur`, `alien`, and `giraffe` (no art/UI path or references) were removed from `species.json`; `blob` is kept as a documented, non-adoptable internal fallback for existing saves (`assets/Blob.js`, `PetSprite.qml`).
 
 - **Hardening first:** bug fixes and regression tests around save integrity (corrupt/newer-schema saves, concurrent transactions, clock rollback, migrations v1–v4), input validation, and QML null-safety. No new features until the current surface is stable.
 - **Cozy House & Seasonal Details (deferred):** Subtle time-of-day window lighting, seasonal room accents, extra beds/toys/plants.
