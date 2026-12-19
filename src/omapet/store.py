@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import math
 import tempfile
 import uuid
 from .appearance import inherit_appearance
@@ -90,15 +91,39 @@ class Store:
                  roam_family=None, claim_notice=False, select_pet=None, adopt_species=None,
                  hatch_name=None, check_in=False, select_house=None, unlock_house=None,
                  move_pet_to=None, breed=False, allow_onboarding=False, start_pet=None):
+        if isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now) or now < 0:
+            raise ValueError(f"Invalid timestamp: {now!r}")
         notice = None
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            pets = [Pet(**json.loads(row["state"])) for row in db.execute("SELECT id,state FROM pets ORDER BY rowid")]
+            pets = []
+            for row in db.execute("SELECT id,state FROM pets ORDER BY rowid"):
+                try:
+                    pets.append(Pet(**json.loads(row["state"])))
+                except (json.JSONDecodeError, TypeError, ValueError) as exc:
+                    raise ValueError(f"Corrupt saved pet state: {exc}") from exc
             eggs = [dict(row) for row in db.execute("SELECT * FROM eggs ORDER BY rowid")]
             for egg in eggs:
                 egg.setdefault("house_id", "cottage")
                 egg.setdefault("parents", "[]")
                 egg.setdefault("harmony", 0.5)
+                if egg["species"] not in SPECIES:
+                    raise ValueError(f"Unknown egg species: {egg['species']}")
+                if egg["house_id"] not in HOUSES:
+                    raise ValueError(f"Unknown egg house: {egg['house_id']}")
+                try:
+                    harmony = float(egg["harmony"])
+                    if not math.isfinite(harmony) or not 0 <= harmony <= 1:
+                        raise ValueError("Invalid egg harmony")
+                    egg["harmony"] = harmony
+                    parents = json.loads(egg.get("parents") or "[]")
+                    if not isinstance(parents, list) or len(parents) > 2 or any(
+                        not isinstance(e, dict) or not isinstance(e.get("id"), str) or not isinstance(e.get("name"), str)
+                        for e in parents):
+                        raise ValueError("Invalid egg parents")
+                    egg["parents"] = parents
+                except (json.JSONDecodeError, TypeError, ValueError) as exc:
+                    raise ValueError(f"Corrupt saved egg state: {exc}") from exc
             unlocked_rows = [dict(row) for row in db.execute("SELECT * FROM houses ORDER BY rowid")]
             unlocked_ids = {row["id"] for row in unlocked_rows}
             if "cottage" not in unlocked_ids:
@@ -256,7 +281,7 @@ class Store:
                 if selected_egg is None or selected_egg["hatched_at"] is None:
                     raise ValueError("Select a hatched egg before naming them")
                 target_house = selected_egg["house_id"]
-                raw_parents = json.loads(selected_egg.get("parents") or "[]")
+                raw_parents = selected_egg["parents"] if isinstance(selected_egg.get("parents"), list) else []
                 child_id = str(uuid.uuid4())
                 inherited = None
                 lineage = None
@@ -319,9 +344,11 @@ class Store:
                     selected_pet.name = name.strip()
                     message = f"Your friend is now named {selected_pet.name}!"
                 if notifications is not None:
+                    if not isinstance(notifications, bool): raise ValueError("Notifications setting must be boolean")
                     selected_pet.settings["notifications"] = notifications
                 if roaming is not None:
-                    new_roam = (not selected_pet.settings.get("roaming", False)) if roaming == "toggle" else bool(roaming)
+                    if roaming != "toggle" and not isinstance(roaming, bool): raise ValueError("Roaming setting must be boolean or toggle")
+                    new_roam = (not selected_pet.settings.get("roaming", False)) if roaming == "toggle" else roaming
                     selected_pet.settings["roaming"] = new_roam
                     if new_roam and selected_pet.sleeping:
                         message = f"{selected_pet.name} will hop onto your desktop as soon as they wake up!"
@@ -329,7 +356,8 @@ class Store:
                         message = (f"{selected_pet.name} hops onto your desktop for a cozy stroll."
                                    if new_roam else f"{selected_pet.name} heads back to their cozy corner.")
                 if roam_family is not None:
-                    new_fam = (not selected_pet.settings.get("roam_family", False)) if roam_family == "toggle" else bool(roam_family)
+                    if roam_family != "toggle" and not isinstance(roam_family, bool): raise ValueError("Roam family setting must be boolean or toggle")
+                    new_fam = (not selected_pet.settings.get("roam_family", False)) if roam_family == "toggle" else roam_family
                     selected_pet.settings["roam_family"] = new_fam
                     if new_fam:
                         selected_pet.settings["roaming"] = True
@@ -372,16 +400,20 @@ class Store:
             for egg in eggs:
                 db.execute("INSERT INTO eggs(id,species,bought_at,hatch_at,hatched_at,notified_at,house_id,parents,harmony) VALUES(?,?,?,?,?,?,?,?,?)",
                            (egg["id"], egg["species"], egg["bought_at"], egg["hatch_at"], egg["hatched_at"],
-                            egg["notified_at"], egg["house_id"], egg.get("parents", "[]"), float(egg.get("harmony", 0.5))))
+                            egg["notified_at"], egg["house_id"], json.dumps(egg.get("parents") or []) if not isinstance(egg.get("parents"), str) else egg["parents"], float(egg.get("harmony", 0.5))))
             db.execute("INSERT INTO app_state(key,value) VALUES('selected_pet_id',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (selected_id,))
             db.execute("INSERT INTO app_state(key,value) VALUES('selected_house_id',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (selected_house_id,))
 
             roster = ([{"kind": "pet", "pet": pet} for pet in pets] +
                       [{"kind": "egg", "egg": egg} for egg in eggs])
             codex_row = db.execute("SELECT value FROM app_state WHERE key='codex'").fetchone()
-            codex = json.loads(codex_row["value"]) if codex_row else {"species": [], "coats": [], "patterns": [], "rarities": []}
-            for key in ("species", "coats", "patterns", "rarities"):
-                codex.setdefault(key, [])
+            try:
+                codex = json.loads(codex_row["value"]) if codex_row else {"species": [], "coats": [], "patterns": [], "rarities": []}
+                if not isinstance(codex, dict): raise ValueError("Codex must be an object")
+                for key in ("species", "coats", "patterns", "rarities"):
+                    if not isinstance(codex.setdefault(key, []), list): raise ValueError(f"Codex {key} must be a list")
+            except (json.JSONDecodeError, TypeError, ValueError) as exc:
+                raise ValueError(f"Corrupt saved codex: {exc}") from exc
             for pet in pets:
                 if pet.species not in codex["species"]:
                     codex["species"].append(pet.species)

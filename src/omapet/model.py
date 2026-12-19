@@ -3,6 +3,7 @@ from datetime import date
 from dataclasses import asdict, dataclass, field
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import uuid
 from .appearance import appearance_for_id, classic_appearance, validate_appearance
@@ -185,7 +186,7 @@ def normalize_pair_bonds(value):
         raise ValueError("Invalid pair bonds")
     result = {}
     for other_id, score in value.items():
-        if not isinstance(other_id, str) or isinstance(score, bool) or not isinstance(score, (int, float)):
+        if not isinstance(other_id, str) or isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score):
             raise ValueError("Invalid pair bond entry")
         result[other_id] = max(0.0, min(100.0, float(score)))
     return result
@@ -229,6 +230,35 @@ class Pet:
     breed_cooldown_until: float = 0
 
     def __post_init__(self):
+        def _finite_nonneg(value, field):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"Invalid {field}: {value!r}")
+            return value
+        if not isinstance(self.id, str) or not self.id:
+            raise ValueError("Invalid pet id")
+        if not isinstance(self.name, str) or not self.name.strip() or len(self.name.strip()) > 40 or any(ord(c) < 32 for c in self.name):
+            raise ValueError("Name must be 1–40 printable characters")
+        if self.species not in SPECIES:
+            raise ValueError(f"Unknown species: {self.species}")
+        for field in ("born_at", "updated_at", "sleep_until", "awake_until", "next_attention", "reaction_until", "last_notification", "breed_cooldown_until", "walk_until"):
+            _finite_nonneg(getattr(self, field), field)
+        for field in ("hunger", "happiness", "energy", "cleanliness", "health", "affection"):
+            value = _finite_nonneg(getattr(self, field), field)
+            if value > 100:
+                raise ValueError(f"Invalid {field}: {value!r}")
+        valid_stages = {stage for _, stage in SPECIES[self.species]["stages"]}
+        if self.stage not in valid_stages:
+            raise ValueError(f"Unknown stage: {self.stage}")
+        if not isinstance(self.sleeping, bool) or not isinstance(self.reaction, str):
+            raise ValueError("Invalid pet state")
+        for field in ("calls", "cooldowns"):
+            value = getattr(self, field)
+            if not isinstance(value, dict) or any(not isinstance(k, str) for k in value):
+                raise ValueError(f"Invalid {field}")
+            if field == "cooldowns" and any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in value.values()):
+                raise ValueError("Invalid cooldowns")
+            if field == "calls" and any(not isinstance(v, dict) or isinstance(v.get("opened_at"), bool) or not isinstance(v.get("opened_at"), (int, float)) or not math.isfinite(v.get("opened_at", float("nan"))) or isinstance(v.get("deadline"), bool) or not isinstance(v.get("deadline"), (int, float)) or not math.isfinite(v.get("deadline", float("nan"))) for v in value.values()):
+                raise ValueError("Invalid call entry")
         validate_appearance(self.appearance)
         self.room = normalize_room(self.room)
         self.inventory = normalize_inventory(self.inventory)
@@ -250,6 +280,12 @@ class Pet:
         self.settings.setdefault("roam_family", False)
         if not isinstance(self.settings["roaming"], bool) or not isinstance(self.settings["roam_family"], bool):
             raise ValueError("Roaming setting must be boolean")
+        if not isinstance(self.settings["notifications"], bool):
+            raise ValueError("Notifications setting must be boolean")
+        if self.settings["mode"] not in ("cozy",):
+            raise ValueError(f"Unknown mode: {self.settings['mode']!r}")
+        if set(self.settings) != {"notifications", "mode", "roaming", "roam_family"}:
+            raise ValueError("Invalid pet settings keys")
         if not isinstance(self.house_id, str) or self.house_id not in HOUSES:
             raise ValueError(f"Unknown house: {self.house_id}")
         self.lineage = normalize_lineage(self.lineage, self.house_id)
@@ -261,6 +297,10 @@ class Pet:
 
     @classmethod
     def create(cls, now, name="Biscuit", species="dog", house_id="cottage", appearance=None, lineage=None, pet_id=None):
+        if isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now) or now < 0:
+            raise ValueError("Invalid timestamp")
+        if not isinstance(name, str):
+            raise ValueError("Name must be a string")
         if species not in SPECIES:
             raise ValueError(f"Unknown species: {species}")
         if house_id not in HOUSES:

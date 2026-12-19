@@ -6,7 +6,13 @@ Gentle Rhythm rules:
   cozy button finds, while ignoring them simply lets the wish fade peacefully as the pet self-cares.
 """
 from datetime import datetime
+import math
 from .model import DAILY_BUTTON_LIMIT, FURNITURE, ROOM_STYLES, SIGNATURE_TRICKS, SPECIES, TOYS, TREATS
+
+
+def _validate_now(now):
+    if isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now) or now < 0:
+        raise ValueError(f"Invalid timestamp: {now!r}")
 
 HOUR = 3600
 STEP = 60
@@ -107,6 +113,11 @@ def go_to_sleep(p, events, at):
 
 
 def advance(p, now):
+    _validate_now(now)
+    if p.species not in SPECIES:
+        raise ValueError(f"Unknown species: {p.species}")
+    if p.personality not in PERSONALITY:
+        raise ValueError(f"Unknown personality: {p.personality}")
     events = []
     if now <= p.updated_at:
         return events  # Clock rollback cannot age or rewind the save.
@@ -193,6 +204,7 @@ def check_favorite_toy(p, events, now):
 
 
 def act(p, action, now, item=None):
+    _validate_now(now)
     if action not in ACTIONS:
         raise ValueError(f"Unknown action: {action}")
     events = []
