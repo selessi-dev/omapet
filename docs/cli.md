@@ -20,9 +20,12 @@ Run `./omapet --help` or `./omapet COMMAND --help` for argparse's local usage te
 - The default save is `$XDG_STATE_HOME/omapet/pet.sqlite3`, falling back to
   `~/.local/state/omapet/pet.sqlite3`.
 
-The first stateful command adopts a default dog named Biscuit. `status` also
-advances elapsed simulation, so use a read-only SQLite query rather than it when
-observing an active save without a write.
+On a fresh save, `status` (and other stateful commands) enters first-run
+onboarding instead of auto-adopting: choose a species with
+`start SPECIES NAME` (e.g. `./omapet start dog Biscuit`). `stream`/`check-in`
+also surface the onboarding snapshot. `status` also advances elapsed
+simulation, so use a read-only SQLite query rather than it when observing an
+active save without a write.
 
 ## Care Commands
 
@@ -30,40 +33,48 @@ observing an active save without a write.
 | --- | --- | --- |
 | `status` | Shows the current pet state. | Advances and persists elapsed time. |
 | `name NAME` | Renames the pet. | Name must be 1-40 printable characters. |
-| `feed` | Reduces hunger by 35 and can close a hunger call. | Refuses below 15 hunger. |
+| `feed` | Reduces hunger by 35 and affection +1; can close a hunger call. | Refuses below 15 hunger; 10-second cooldown. |
 | `treat [SNACK]` | Gives a cozy treat (`biscuit`, `salmon`, `bone`, `berry`, `cheese`, `catnip`). Discovering a pet's favorite treat gives bonus Bond & joy! | 5-minute cooldown. |
-| `pet` | Raises happiness by 6 and affection by 2; answers attention. | 60-second cooldown. |
-| `play` | Raises happiness by 20 and affection by 3; costs 10 energy, 5 hunger, and 4 cleanliness. | Needs 15 energy; 2-minute cooldown. |
-| `fetch` | Answers attention with personality-specific happiness, energy, affection, and attention-delay effects. | Needs 15 energy; 3-minute cooldown. |
-| `walk` | With attention open, raises happiness by 14 and affection by 3; costs 8 energy, 4 hunger, and 3 cleanliness. Otherwise starts only a visual walk. | Needs 20 energy; care walk has a 10-minute cooldown. First successful local-day care walk finds one button. |
-| `train` | Practices or performs the pet's signature trick. | Needs 20 energy; 15-minute cooldown. Three sessions teach Inspect, Snuggle, or Spin. |
-| `clean` | Restores cleanliness and can close a cleanliness call. | Available while asleep. |
-| `medicine` | Raises health by 25 and can close a health call. | Refuses above 70 health; 4-hour cooldown; available while asleep. |
+| `pet` | Raises happiness by 8 and affection by 2; answers attention. | 30-second cooldown. |
+| `play` | Raises happiness by 20 and affection by 3; costs 10 energy, 5 hunger, and 3 cleanliness. | Needs 15 energy; 90-second cooldown. |
+| `fetch` | Answers attention with personality-specific happiness, energy, affection, and attention-delay effects. | Needs 15 energy; 2-minute cooldown. |
+| `walk` | With attention open, raises happiness by 14 and affection by 3; costs 8 energy, 4 hunger, and 3 cleanliness. Otherwise starts only a visual walk. | Needs 20 energy; 5-minute cooldown. |
+| `train` | Practices or performs the pet's signature trick. | Needs 20 energy; 10-minute cooldown. Three sessions teach Inspect, Snuggle, or Spin. |
+| `clean` | Sets cleanliness to 100 and can close a cleanliness call. | Available while asleep; 10-second cooldown. |
+| `medicine` | Legacy no-op kept for old saves/UI: pets are always healthy under Gentle Rhythm, so it changes nothing. | Available while asleep; 10-second cooldown. |
 | `sleep` | Starts an eight-hour manual sleep. | Available while asleep. |
 | `wake` | Wakes the pet and suppresses night sleep for two hours. | Available while asleep. |
 
 Actions other than `wake`, `clean`, `medicine`, `room`, shop commands, and
-`sleep` refuse while the pet is asleep.
+`sleep` refuse while the pet is asleep. Unanswered wishes fade peacefully with
+no penalty (Gentle Rhythm); health never decays.
 
 When no attention call is open, `walk` instead starts a maximum five-minute
 visual desktop walk. This special behavior is otherwise inert: it changes no
-needs, reward, cooldown, or history.
+needs or rewards. The persistent roam stroller is controlled separately with
+`roam` / `roam-family` (no expiry timer).
 
-## Roster And Eggs
+## Houses, Roster And Eggs
 
-The hearth holds at most three pets and eggs. `select-pet PET_ID` persists the
-active roster member. Every hatched pet advances normally even while unselected.
+Each house holds at most 4 pets and eggs (plus an active nest/baby slot).
+`select-pet PET_ID` persists the active roster member (and switches to their
+house). Every hatched pet advances normally even while unselected.
 
 | Command | Result |
 | --- | --- |
-| `adopt dog` | Spends 10 buttons from the active pet for a dog egg. |
+| `start SPECIES NAME` | First-run only: creates the first pet (adoptable species). |
+| `adopt SPECIES` | Spends 10 buttons for an egg of an adoptable species. `adopt random` spends 6 for a random adoptable species. |
 | `select-pet PET_ID` | Makes a roster member active. |
 | `check-in` | Selects a newly hatched egg when one awaits naming. |
 | `hatch NAME` | Names the active hatched egg and creates the pet. |
+| `select-house HOUSE_ID` / `unlock-house HOUSE_ID` | Switch to / unlock a themed house (`cottage`, `cabin`, `garden`, `loft`; prices 0/8/10/12 buttons). |
+| `move-pet HOUSE_ID` | Moves the active pet to another unlocked house with space. |
+| `breed` | Welcomes a nest egg from a harmonious same-species adult pair in the active house (harmony ≥ 50, 24-hour parent cooldown). |
 
-Eggs are inert for two hours, always send a hatch notification, and display in
-the bar/popup until named. Dog is the only currently adoptable species. Cat,
-T-rex dinosaur, alien, and giraffe remain planned until original art is ready.
+Six species are adoptable: `dog` (Beagle), `labrador`, `golden`, `poodle`,
+`pug`, and `cat`. Eggs hatch after two hours and display in the bar/popup until
+named. Non-adoptable legacy entries in `species.json` (`blob`, `dinosaur`,
+`alien`, `giraffe`) have no art/UI path and are not adoptable.
 
 ## Hearth And Shop
 
@@ -94,10 +105,6 @@ freeform positioning.
 | `notifications on\|off` | Persists the desktop-notification preference. |
 | `roam on\|off\|toggle` | Toggles the autonomous bottom-screen-edge desktop stroller. |
 | `roam-family on\|off\|toggle` | Lets awake pets in your active house stroll together on the desktop. |
-| `select-house HOUSE_ID` | Switches to an unlocked themed house (`cottage`, `cabin`, `garden`, `loft`). |
-| `unlock-house HOUSE_ID` | Unlocks a new themed house (`cabin`: 8, `garden`: 10, `loft`: 12 buttons). |
-| `move-pet HOUSE_ID` | Moves the active pet to another unlocked house with space. |
-| `breed` | Welcomes a cozy nest egg from a harmonious same-species pair in the active house. |
 | `backup DESTINATION` | Creates a new atomic SQLite backup and refuses to overwrite a file. |
 
 The native plugin exposes matching action routes through `omarchy-shell`:

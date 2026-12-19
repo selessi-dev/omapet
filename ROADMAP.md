@@ -6,9 +6,9 @@
 
 ---
 
-## Current Baseline (v0.5 — Live & Verified)
+## Current Baseline (v0.9.0 — Published)
 
-Everything below is implemented, tested, and running live as `dante.omapet` (`~/.local/state/omapet/pet.sqlite3`):
+Everything below is implemented, tested, and published as `dante.omapet` (https://github.com/dpass47/omapet, installable via `omarchy plugin add`; default save `~/.local/state/omapet/pet.sqlite3`):
 
 - **Omarchy 4.6 Native UI:** Rebuilt `PetPanel.qml`, `BarWidget.qml`, `RoamingPet.qml`, and `Service.qml` on `qs.Ui` (`Ui.Button`, `Ui.TextField`, `Ui.PopupCard`), `Commons.Color`, `Style.*` tokens, `i18n/en.json` translations, verified Material Design Nerd Font glyphs, `Text.PlainText` everywhere, keyboard petting, and `Style.reduceMotion` support.
 - **6 Original Pixel-Art Species (16×16 bar + 24×24 detailed):**
@@ -16,7 +16,7 @@ Everything below is implemented, tested, and running live as `dante.omapet` (`~/
   - Each species ships 9 hand-crafted grids, grounded paws, 4-frame walk gait, sitting happy pose, play-bow / pounce pose, head-down eat pose, curled sleep pose, and mirrored spin turnaround.
 - **Coat-Randomization-Ready Palette Engine (`assets/Coat.js`):**
   - 12 shared semantic pixel roles (`O I G H B S D W M C Y P`), breed-tuned palettes, procedural patterns (`classic`, `solid`, `saddle`, `speckled`, `tabby`, `calico`), and `Coat.fromHex(baseHex, markingHex)` for arbitrary color generation.
-- **Transactional Core:** Stdlib Python + SQLite (`src/omapet/`), atomic backups, CLI (`./omapet`), IPC (`omarchy-shell omapet ...`), 76 unit/integration tests, and multi-species sprite verifier (`node tests/check_sprites.js`).
+- **Transactional Core:** Stdlib Python + SQLite (`src/omapet/`, schema v4), atomic backups, CLI (`./omapet`), IPC (`omarchy-shell omapet ...`), 86 unit/integration tests, and multi-species sprite verifier (`node tests/check_sprites.js`).
 
 ---
 
@@ -102,11 +102,14 @@ Let pet families grow naturally with meaningful, non-grindy breeding mechanics.
 
 ---
 
-## Milestone 6 — Expanded Species & Quality-of-Life Polish
+## Milestone 6 — Hardening & Quality-of-Life (in progress)
 
-- **New Pixel Species:** Add more beloved breeds & creatures (e.g., Corgi, Shiba Inu, Husky, Dachshund, Fox, Frog, Owl, T-rex) using the exact 12-role `16×16` + `24×24` sprite contract.
-- **Cozy House & Seasonal Details:** Subtle time-of-day window lighting, seasonal room accents, extra beds/toys/plants.
-- **Gentle Settings & Companion TUI:** Configurable quiet hours / notification style, optional multi-monitor edge preference, and an optional terminal companion (`./omapet tui`).
+The six-species roster is considered complete for now; new species (Corgi, Shiba Inu, Husky, Dachshund, Fox, Frog, Owl, T-rex) are deferred until hardening is done. `species.json` still lists non-adoptable legacy entries (`blob`, `dinosaur`, `alien`, `giraffe`) with no art/UI path — resolve or remove them.
+
+- **Hardening first:** bug fixes and regression tests around save integrity (corrupt/newer-schema saves, concurrent transactions, clock rollback, migrations v1–v4), input validation, and QML null-safety. No new features until the current surface is stable.
+- **Cozy House & Seasonal Details (deferred):** Subtle time-of-day window lighting, seasonal room accents, extra beds/toys/plants.
+- **Settings (deferred):** Configurable quiet hours / notification style and optional multi-monitor edge preference.
+- **Companion TUI (down the line, fun):** An optional terminal companion (`./omapet tui`) — ideally with a small mini-game (e.g. fetch/catch) reusing the existing simulation, not a spreadsheet UI.
 
 ---
 

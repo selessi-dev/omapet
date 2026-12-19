@@ -100,8 +100,8 @@ omarchy agent look plugin .
 ## Architecture
 
 - `src/omapet/model.py`, `src/omapet/appearance.py`, `src/omapet/species.json`: serializable pet/egg identity, species registry, cosmetic coat genetics, personalities, tricks, room state/furniture, and toy basket.
-- `src/omapet/engine.py`: deterministic minute-step simulation, care episodes, offline caps, actions, and cooldowns.
-- `src/omapet/store.py`: transactional SQLite persistence, roster management, eggs, atomic backups, and notification claims.
+- `src/omapet/engine.py`: deterministic minute-step simulation (Gentle Rhythm: soft wishes, no punishment), offline caps, actions, cooldowns, pair harmony, and breeding.
+- `src/omapet/store.py`: transactional SQLite persistence (schema v4, migrations v1–v4), houses/roster management, eggs, breeding, coat codex, atomic backups, and notification claims.
 - `src/omapet/presentation.py`: versioned JSON snapshot and Waybar fallback adapter.
 - `src/omapet/notifications.py`: optional freedesktop notifications via `notify-send`.
 - `src/omapet/cli.py`, `omapet`: shared CLI/UI command boundary and 5-second snapshot stream.
