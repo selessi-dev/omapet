@@ -6,9 +6,9 @@ var toys = {
     ball: { label: "Ball", price: 0 },
     rope: { label: "Rope", price: 2 },
     bell: { label: "Bell", price: 3 },
-    feather: { label: "Feather Wand", price: 2 },
-    squeaky: { label: "Squeaky Plush", price: 3 },
-    yarn: { label: "Yarn Ball", price: 4 }
+    feather: { label: "Wand", price: 2 },
+    squeaky: { label: "Plush", price: 3 },
+    yarn: { label: "Yarn", price: 4 }
 }
 
 function infoFor(id) {
