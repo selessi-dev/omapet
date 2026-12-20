@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "id": "dante.omapet",
+  "id": "selessi.omapet",
   "name": "Omapet",
   "version": "1.0.0",
-  "author": "dante",
+  "author": "selessi",
   "description": "A cozy pixel companion living in your Omarchy bar and desktop",
   "kinds": ["service", "bar-widget"],
   "entryPoints": {

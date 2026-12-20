@@ -27,10 +27,10 @@ Click the Omapet icon in your bar to pick your first breed and name your compani
 
 ```sh
 # Update to the latest version
-omarchy plugin update dante.omapet
+omarchy plugin update selessi.omapet
 
 # Remove the plugin (never deletes your pet save)
-omarchy plugin remove dante.omapet
+omarchy plugin remove selessi.omapet
 ```
 
 Your persistent save lives at `$XDG_STATE_HOME/omapet/pet.sqlite3` (default `~/.local/state/omapet/pet.sqlite3`). Removing or updating the plugin never touches your save.

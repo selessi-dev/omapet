@@ -22,7 +22,7 @@ Read `ROADMAP.md` first for current priorities and design direction.
 ## Current baseline
 
 - Project folder: `/home/dante/Work/omapet`
-- Omarchy plugin ID: `dante.omapet` (installed to `~/.config/omarchy/plugins/dante.omapet`)
+- Omarchy plugin ID: `selessi.omapet` (installed to `~/.config/omarchy/plugins/selessi.omapet`)
 - CLI: `./omapet` (Python package `src/omapet/`)
 - IPC target: `omarchy-shell omapet ...`
 - Installer: `./omapet-install install [--replace] [--db PATH]` / `uninstall`

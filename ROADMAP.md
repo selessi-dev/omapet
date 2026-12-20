@@ -8,7 +8,7 @@
 
 ## Current Baseline (v1.0.0 — Release Ready)
 
-Everything below is implemented, tested, and packaged as `dante.omapet` (https://github.com/selessi-dev/omapet, installable via `omarchy plugin add`; default save `~/.local/state/omapet/pet.sqlite3`):
+Everything below is implemented, tested, and packaged as `selessi.omapet` (https://github.com/selessi-dev/omapet, installable via `omarchy plugin add`; default save `~/.local/state/omapet/pet.sqlite3`):
 
 - **Omarchy 4.6 Native UI:** Rebuilt `PetPanel.qml`, `BarWidget.qml`, `RoamingPet.qml`, and `Service.qml` on `qs.Ui` (`Ui.Button`, `Ui.TextField`, `Ui.PopupCard`), `Commons.Color`, `Style.*` tokens, `i18n/en.json` translations, verified Material Design Nerd Font glyphs, `Text.PlainText` everywhere, keyboard petting, and `Style.reduceMotion` support.
 - **6 Original Pixel-Art Species (16×16 bar + 24×24 detailed):**

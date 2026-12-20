@@ -954,7 +954,7 @@ if [[ "$FAIL_AT" == validate && "$1 $2" == "plugin validate" ]]; then exit 1; fi
 if [[ "$FAIL_AT" == restart && "$1 $2" == "restart shell" ]]; then exit 1; fi
 """)
             fake.chmod(0o755)
-            plugin = home / "config/omarchy/plugins/dante.omapet"
+            plugin = home / "config/omarchy/plugins/selessi.omapet"
             plugin.mkdir(parents=True)
             (plugin / "old-file").write_text("previous installation")
             env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "config"),
@@ -965,7 +965,7 @@ if [[ "$FAIL_AT" == restart && "$1 $2" == "restart shell" ]]; then exit 1; fi
                                             env=env | {"FAIL_AT": failure}, text=True, capture_output=True)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual((plugin / "old-file").read_text(), "previous installation")
-                    self.assertFalse(list(plugin.parent.glob(".dante.omapet.stage.*")))
+                    self.assertFalse(list(plugin.parent.glob(".selessi.omapet.stage.*")))
 
     def test_install_requires_omarchy_before_creating_files(self):
         project = Path(__file__).parent.parent
@@ -977,7 +977,7 @@ if [[ "$FAIL_AT" == restart && "$1 $2" == "restart shell" ]]; then exit 1; fi
                                     text=True, capture_output=True)
             self.assertEqual(result.returncode, 127)
             self.assertIn("requires the Omarchy", result.stderr)
-            self.assertFalse((home / "config/omarchy/plugins/dante.omapet").exists())
+            self.assertFalse((home / "config/omarchy/plugins/selessi.omapet").exists())
 
     def test_install_rejects_unsafe_database_before_creating_files(self):
         project = Path(__file__).parent.parent
@@ -996,7 +996,7 @@ if [[ "$FAIL_AT" == restart && "$1 $2" == "restart shell" ]]; then exit 1; fi
                                             env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode, 2)
                     self.assertIn("unsupported characters", result.stderr)
-                    self.assertFalse((home / "config/omarchy/plugins/dante.omapet").exists())
+                    self.assertFalse((home / "config/omarchy/plugins/selessi.omapet").exists())
 
     def test_install_and_uninstall_are_self_contained_and_preserve_save(self):
         project = Path(__file__).parent.parent
@@ -1009,7 +1009,7 @@ if [[ "$FAIL_AT" == restart && "$1 $2" == "restart shell" ]]; then exit 1; fi
             fake_omarchy.write_text("""#!/usr/bin/env bash
 printf '%s\\n' \"$*\" >> \"$HOME/commands\"
 if [[ \"$1 $2\" == \"plugin remove\" ]]; then
-    rm -rf \"${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/dante.omapet\"
+    rm -rf \"${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/selessi.omapet\"
 fi
 """)
             fake_omarchy.chmod(0o755)
@@ -1026,8 +1026,8 @@ printf '%s\\n' "$*" >> "$HOME/commands"
                                 "PATH": f"{bin_dir}:{os.environ['PATH']}"}
             result = subprocess.run([project / "omapet-install", "install", "--db", str(database)],
                                     env=env, text=True, capture_output=True, check=True)
-            self.assertIn("Installed dante.omapet", result.stdout)
-            plugin = home / "config/omarchy/plugins/dante.omapet"
+            self.assertIn("Installed selessi.omapet", result.stdout)
+            plugin = home / "config/omarchy/plugins/selessi.omapet"
             self.assertTrue((plugin / "src/omapet/engine.py").is_file())
             self.assertTrue((plugin / "i18n/en.json").is_file())
             self.assertTrue((plugin / "desktop-context").is_file())

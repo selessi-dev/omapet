@@ -2,7 +2,7 @@
 # Install only user-owned files; Omarchy owns layout changes through its CLI.
 set -euo pipefail
 
-plugin_id="dante.omapet"
+plugin_id="selessi.omapet"
 script_dir="${BASH_SOURCE[0]%/*}"
 [[ "$script_dir" == "${BASH_SOURCE[0]}" ]] && script_dir="."
 root_dir="$(cd -- "$script_dir" && pwd -P)"

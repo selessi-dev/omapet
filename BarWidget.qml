@@ -5,7 +5,7 @@ import qs.Commons as Commons
 
 Ui.BarWidget {
     id: root
-    moduleName: "dante.omapet"
+    moduleName: "selessi.omapet"
     readonly property var petService: bar?.shell?.serviceFor(moduleName) ?? null
     readonly property var pet: petService ? petService.pet : null
     readonly property var desktopContext: petService ? petService.desktopContext : null
