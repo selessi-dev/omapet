@@ -18,6 +18,7 @@
   "needs.cleanliness": "Ready for a brush",
   "needs.attention": "Up for play",
   "bond.label": "%1",
+  "memory.with_bond": "%1  󰋑 +%2 Bond",
   "buttons.count": {
     "one": "%1 button",
     "other": "%1 buttons"

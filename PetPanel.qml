@@ -1162,8 +1162,11 @@ Column {
                 model: root.showMemories && root.pet && root.pet.history ? root.pet.history.slice(0, 4) : []
                 Text {
                     required property var modelData
+                    readonly property string memory: root.formatMemoryTime(modelData.at) + " · " + modelData.message
                     width: parent.width
-                    text: root.formatMemoryTime(modelData.at) + " · " + modelData.message
+                    text: modelData.bond > 0
+                        ? strings.t("memory.with_bond").arg(memory).arg(Commons.I18n.formatNumber(modelData.bond, Number.isInteger(modelData.bond) ? 0 : 1))
+                        : memory
                     textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
                     color: root.contentMuted

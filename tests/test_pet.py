@@ -310,6 +310,29 @@ class SimulationTests(unittest.TestCase):
         self.assertEqual(data["preferences"]["favorite_treat"], fav)
         self.assertTrue(data["preferences"]["treat_known"])
 
+    def test_action_events_record_bond_gain(self):
+        pet = Pet.create(NOW)
+        events, _ = act(pet, "pet", NOW)
+        action = [e for e in events if e["kind"] == "ACTION"]
+        self.assertEqual(len(action), 1)
+        self.assertEqual(action[0]["bond"], 2)
+        # Favorite treat: +3 base +4 favorite, no wish bonus (no call open)
+        fav = pet.preferences["favorite_treat"]
+        events, _ = act(pet, "treat", NOW + 6 * 60, fav)
+        self.assertEqual([e for e in events if e["kind"] == "ACTION"][0]["bond"], 7)
+        # Visual-only walk gains nothing and records no ACTION event
+        events, _ = act(pet, "walk", NOW + 7 * 60)
+        self.assertFalse(any(e["kind"] == "ACTION" for e in events))
+
+    def test_bond_gain_persists_in_history(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = Store(os.path.join(d, "pet.sqlite3"))
+            store.transact(NOW, action="pet")
+            history = store.history(store.transact(NOW + 60)[0].id)
+            action = [e for e in history if e["kind"] == "ACTION"]
+            self.assertEqual(len(action), 1)
+            self.assertEqual(action[0]["bond"], 2)
+
     def test_bond_tiers_in_snapshot(self):
         pet = Pet.create(NOW)
         for val, expected in ((10, "Getting acquainted"), (30, "Cozy pal"), (55, "Best buddy"), (85, "Heart companion")):

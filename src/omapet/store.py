@@ -45,10 +45,12 @@ class Store:
             if version not in (0, 1, 2, 3, 4):
                 raise ValueError(f"Save schema {version} is newer than this program supports")
             db.executescript("""
+                BEGIN IMMEDIATE;
                 CREATE TABLE IF NOT EXISTS pets (id TEXT PRIMARY KEY, state TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS events (
                     id INTEGER PRIMARY KEY, pet_id TEXT NOT NULL, at REAL NOT NULL,
-                    kind TEXT NOT NULL, message TEXT NOT NULL, need TEXT);
+                    kind TEXT NOT NULL, message TEXT NOT NULL, need TEXT,
+                    bond REAL NOT NULL DEFAULT 0);
                 CREATE INDEX IF NOT EXISTS events_pet_time ON events(pet_id, at);
                 CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS eggs (
@@ -69,6 +71,9 @@ class Store:
                 db.execute("ALTER TABLE eggs ADD COLUMN parents TEXT NOT NULL DEFAULT '[]'")
             if "harmony" not in egg_cols:
                 db.execute("ALTER TABLE eggs ADD COLUMN harmony REAL NOT NULL DEFAULT 0.5")
+            event_cols = {row["name"] for row in db.execute("PRAGMA table_info(events)")}
+            if "bond" not in event_cols:
+                db.execute("ALTER TABLE events ADD COLUMN bond REAL NOT NULL DEFAULT 0")
             db.execute(
                 "INSERT OR IGNORE INTO houses(id, name, theme, unlocked_at) VALUES('cottage', 'Sunny Cottage', 'cottage', 0)"
             )
@@ -373,8 +378,8 @@ class Store:
 
             for pet in pets:
                 for event in events[pet.id]:
-                    db.execute("INSERT INTO events(pet_id,at,kind,message,need) VALUES(?,?,?,?,?)",
-                               (pet.id, event["at"], event["kind"], event["message"], event["need"]))
+                    db.execute("INSERT INTO events(pet_id,at,kind,message,need,bond) VALUES(?,?,?,?,?,?)",
+                               (pet.id, event["at"], event["kind"], event["message"], event["need"], event.get("bond", 0)))
 
             if claim_notice:
                 egg_notice = next((egg for egg in eggs if egg["hatched_at"] is not None and egg["notified_at"] is None), None)
@@ -437,7 +442,7 @@ class Store:
                 "breeding": best_breeding_pair(pets, selected_house_id, house_member_count, MAX_HOUSE_SIZE, now),
             }
             history = [] if selected_pet is None else [dict(event) for event in db.execute(
-                "SELECT at,kind,message,need FROM events WHERE pet_id=? ORDER BY at DESC,id DESC LIMIT 20", (selected_pet.id,))]
+                "SELECT at,kind,message,need,bond FROM events WHERE pet_id=? ORDER BY at DESC,id DESC LIMIT 20", (selected_pet.id,))]
             subject = selected_pet if selected_pet is not None else selected_egg
         return subject, history, message, notice, roster, codex, houses_state
 
@@ -462,4 +467,4 @@ class Store:
     def history(self, pet_id):
         with self.connect() as db:
             return [dict(event) for event in db.execute(
-                "SELECT at,kind,message,need FROM events WHERE pet_id=? ORDER BY at DESC,id DESC", (pet_id,))]
+                "SELECT at,kind,message,need,bond FROM events WHERE pet_id=? ORDER BY at DESC,id DESC", (pet_id,))]

@@ -53,8 +53,11 @@ PERSONALITY = {
 }
 
 
-def event(events, at, kind, message, need=None):
-    events.append({"at": at, "kind": kind, "message": message, "need": need})
+def event(events, at, kind, message, need=None, bond=0):
+    entry = {"at": at, "kind": kind, "message": message, "need": need}
+    if bond:
+        entry["bond"] = bond
+    events.append(entry)
 
 
 def clamp(p):
@@ -228,6 +231,7 @@ def act(p, action, now, item=None):
         return events, f"{p.name} is still enjoying that — ready in {remaining}s."
     if p.sleeping and action not in ("wake", "clean", "medicine", "room", "buy", "select", "sleep"):
         return events, f"{p.name} is asleep. Let them rest, or wake them first."
+    affection_before = p.affection
     messages = {
         "feed": "munches happily, then saves a crumb for later.",
         "treat": "nibbles the treat happily.",
@@ -385,7 +389,7 @@ def act(p, action, now, item=None):
     p.reaction = {"feed": "eat", "treat": "eat", "pet": "happy", "play": "play", "fetch": "fetch", "walk": "walk", "train": "trick", "clean": "happy"}.get(action, "idle")
     p.reaction_until = now + 12
     message = f"{p.name} {messages[action]}"
-    event(events, now, "ACTION", message, action)
+    event(events, now, "ACTION", message, action, bond=round(p.affection - affection_before, 1))
     return events, message
 
 
