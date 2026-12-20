@@ -28,6 +28,7 @@ Item {
     signal desktopTreat()
     readonly property string error: actionError || streamError
     readonly property bool busy: action.running
+    readonly property bool roamingNeeded: Boolean(pet && pet.kind === "pet" && !pet.sleeping && (pet.settings?.roaming === true || (pet.walk_until || 0) > Date.now() / 1000))
     readonly property string executable: decodeURIComponent(Qt.resolvedUrl("omapet").toString().replace(/^file:\/\//, ""))
     readonly property string desktopContextExecutable: decodeURIComponent(Qt.resolvedUrl("desktop-context").toString().replace(/^file:\/\//, ""))
     readonly property var commandPrefix: database ? [executable, "--db", database] : [executable]
@@ -161,6 +162,18 @@ Item {
 
     function requestDesktopToss() {
         if (!pet || pet.kind !== "pet" || pet.sleeping) return false
+        if (pet.settings?.roaming && desktopContext) {
+            if (desktopContext.fullscreen) {
+                feedback = "Desktop strolling pauses in fullscreen."
+                feedbackTimer.restart()
+                return false
+            }
+            if (!desktopContext.available && !desktopContextStream.running) {
+                feedback = "Desktop strolling is unavailable right now."
+                feedbackTimer.restart()
+                return false
+            }
+        }
         if (!pet.settings?.roaming && !action.running) care(["roam", "on"])
         desktopToss(pet.inventory?.selected ?? "ball")
         return true
@@ -280,12 +293,19 @@ Item {
     Process {
         id: desktopContextStream
         command: [root.desktopContextExecutable, "--stream"]
-        running: true
+        running: root.roamingNeeded
         stdout: SplitParser { onRead: data => root.acceptDesktopContext(data) }
         stderr: SplitParser { onRead: data => root.reportDesktopContextError(data.trim()) }
-        onExited: desktopContextRetry.restart()
+        onExited: if (root.roamingNeeded) desktopContextRetry.restart()
     }
-    Timer { id: desktopContextRetry; interval: 10000; onTriggered: desktopContextStream.running = true }
+    Timer {
+        id: desktopContextRetry
+        interval: 10000
+        onTriggered: if (root.roamingNeeded) desktopContextStream.running = true
+    }
+    onRoamingNeededChanged: {
+        if (!roamingNeeded) desktopContextRetry.stop()
+    }
 
     Process {
         id: action

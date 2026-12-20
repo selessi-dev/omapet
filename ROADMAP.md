@@ -6,9 +6,9 @@
 
 ---
 
-## Current Baseline (v0.9.0 — Published)
+## Current Baseline (v1.0.0 — Release Ready)
 
-Everything below is implemented, tested, and published as `dante.omapet` (https://github.com/dpass47/omapet, installable via `omarchy plugin add`; default save `~/.local/state/omapet/pet.sqlite3`):
+Everything below is implemented, tested, and packaged as `dante.omapet` (https://github.com/selessi-dev/omapet, installable via `omarchy plugin add`; default save `~/.local/state/omapet/pet.sqlite3`):
 
 - **Omarchy 4.6 Native UI:** Rebuilt `PetPanel.qml`, `BarWidget.qml`, `RoamingPet.qml`, and `Service.qml` on `qs.Ui` (`Ui.Button`, `Ui.TextField`, `Ui.PopupCard`), `Commons.Color`, `Style.*` tokens, `i18n/en.json` translations, verified Material Design Nerd Font glyphs, `Text.PlainText` everywhere, keyboard petting, and `Style.reduceMotion` support.
 - **6 Original Pixel-Art Species (16×16 bar + 24×24 detailed):**
@@ -16,7 +16,7 @@ Everything below is implemented, tested, and published as `dante.omapet` (https:
   - Each species ships 9 hand-crafted grids, grounded paws, 4-frame walk gait, sitting happy pose, play-bow / pounce pose, head-down eat pose, curled sleep pose, and mirrored spin turnaround.
 - **Coat-Randomization-Ready Palette Engine (`assets/Coat.js`):**
   - 12 shared semantic pixel roles (`O I G H B S D W M C Y P`), breed-tuned palettes, procedural patterns (`classic`, `solid`, `saddle`, `speckled`, `tabby`, `calico`), and `Coat.fromHex(baseHex, markingHex)` for arbitrary color generation.
-- **Transactional Core:** Stdlib Python + SQLite (`src/omapet/`, schema v4), atomic backups, CLI (`./omapet`), IPC (`omarchy-shell omapet ...`), 86 unit/integration tests, and multi-species sprite verifier (`node tests/check_sprites.js`).
+- **Transactional Core:** Stdlib Python + SQLite (`src/omapet/`, schema v4), atomic backups, CLI (`./omapet`), IPC (`omarchy-shell omapet ...`), 109 unit/integration tests, and multi-species sprite verifier (`node tests/check_sprites.js`).
 
 ---
 

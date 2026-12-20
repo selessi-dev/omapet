@@ -109,4 +109,44 @@ class BackupTests(unittest.TestCase):
             # temp file cleaned up: only db + backup remain
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["b.sqlite3", "pet.sqlite3"])
 
+class ReleasePolishTests(unittest.TestCase):
+    def test_toy_purchase_pools_household_buttons(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = Store(Path(tmp) / "pet.sqlite3")
+            p1, *_ = s.transact(T0, start_pet=("dog", "Biscuit"))
+            with s.connect() as db:
+                row = json.loads(db.execute("SELECT state FROM pets WHERE id = ?", (p1.id,)).fetchone()[0])
+                row["inventory"]["buttons"] = 14
+                db.execute("UPDATE pets SET state = ? WHERE id = ?", (json.dumps(row), p1.id))
+            s.transact(T0 + 10, adopt_species="cat")
+            egg, *_ = s.transact(T0 + 3 * 3600, check_in=True)
+            p2, *_ = s.transact(T0 + 3 * 3600 + 5, hatch_name="Mochi")
+            self.assertEqual(p2.inventory["buttons"], 0)
+            p2, _, msg, _, _, _, houses_state = s.transact(T0 + 3 * 3600 + 10, action="buy", item="yarn")
+            self.assertIn("yarn", p2.inventory["items"])
+            self.assertEqual(p2.inventory["selected"], "yarn")
+            self.assertEqual(p2.inventory["buttons"], 0)
+            self.assertEqual(houses_state["total_buttons"], 0)
+            self.assertIn("brings home", msg)
+
+    def test_notification_body_escapes_markup(self):
+        from omapet.notifications import format_body
+        self.assertEqual(format_body('<b>Biscuit</b> & <img src="x">'),
+                         '&lt;b&gt;Biscuit&lt;/b&gt; &amp; &lt;img src="x"&gt;')
+
+    def test_proactive_hangout_earns_daily_buttons_up_to_cap(self):
+        p = Pet.create(T0, "Biscuit")
+        p.calls = {}
+        _, m1 = act(p, "play", T0)
+        self.assertIn("button", m1)
+        _, m2 = act(p, "treat", T0 + 120, "biscuit")
+        self.assertIn("button", m2)
+        _, m3 = act(p, "train", T0 + 240)
+        self.assertIn("button", m3)
+        self.assertEqual(p.inventory["buttons"], 3)
+        # 4th action on the same local day respects DAILY_BUTTON_LIMIT (3)
+        _, m4 = act(p, "play", T0 + 400)
+        self.assertNotIn("button", m4)
+        self.assertEqual(p.inventory["buttons"], 3)
+
 if __name__ == "__main__": unittest.main()

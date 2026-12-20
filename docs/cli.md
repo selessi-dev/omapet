@@ -20,12 +20,12 @@ Run `./omapet --help` or `./omapet COMMAND --help` for argparse's local usage te
 - The default save is `$XDG_STATE_HOME/omapet/pet.sqlite3`, falling back to
   `~/.local/state/omapet/pet.sqlite3`.
 
-On a fresh save, `status` (and other stateful commands) enters first-run
-onboarding instead of auto-adopting: choose a species with
-`start SPECIES NAME` (e.g. `./omapet start dog Biscuit`). `stream`/`check-in`
-also surface the onboarding snapshot. `status` also advances elapsed
-simulation, so use a read-only SQLite query rather than it when observing an
-active save without a write.
+On a fresh save, `stream` and `check-in` enter first-run onboarding instead of
+auto-adopting: choose a species with `start SPECIES NAME` (e.g.
+`./omapet start dog Biscuit`). Direct care/status CLI commands (such as
+`status`) auto-adopt a starter Beagle named Biscuit if no pet exists yet.
+`status` also advances elapsed simulation, so use a read-only SQLite query
+rather than it when observing an active save without a write.
 
 ## Care Commands
 
@@ -91,11 +91,10 @@ removed in Stage 3 cleanup.
 | `buy yarn` | Spends 4 buttons and equips Yarn Ball. |
 | `select <toy>` | Equips an owned toy. |
 
-Every pet starts with Ball. Buttons are pet-owned, bounded to 99, and are not a
-score, rank, achievement, or care resource. Toys and furniture never alter care
-values, growth, health, personality, background rates, or desktop behavior.
-Toys are popup art only: there is no placement grid or
-freeform positioning.
+Every pet starts with Ball. Buttons are bounded to 99 per pet and pooled across
+your household when buying toys, adopting eggs, or unlocking houses. Toys never
+alter care values, growth, health, personality, background rates, or desktop
+behavior; discovering a pet's favorite toy boosts Bond and breeding harmony.
 
 ## History, Stream, And Integration
 

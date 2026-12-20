@@ -24,10 +24,12 @@ Column {
     readonly property string lightingStyle: Room.lightingForHour(now.getHours())
     readonly property var roomStyle: Room.styleForTime(now, houseTheme)
 
+    onVisibleChanged: if (visible) now = new Date()
+
     Timer {
         interval: 30000
         repeat: true
-        running: true
+        running: root.visible
         onTriggered: root.now = new Date()
     }
     readonly property var keepsake: Room.keepsakeFor(pet?.room)
@@ -439,32 +441,6 @@ Column {
             Rectangle { visible: root.pet?.room?.keepsake === "lamp"; x: 14; y: 25; width: 4; height: 18; color: root.roomStyle.trim }
             Rectangle { visible: root.pet?.room?.keepsake === "lamp"; x: 7; y: 11; width: 19; height: 16; radius: 3; color: "#ffd56a"; border.color: root.roomStyle.rug; border.width: 2 }
             Rectangle { visible: root.pet?.room?.keepsake === "lamp"; x: 9; y: 43; width: 15; height: 4; radius: 2; color: root.roomStyle.trim }
-        }
-
-        // Placed furniture
-        Item {
-            visible: Boolean(root.pet?.room?.placed && root.pet.room.placed.indexOf("cushion") >= 0)
-            x: 18; y: parent.height - 50; width: 44; height: 14
-            Rectangle { anchors.fill: parent; radius: 7; color: root.roomStyle.rug; border.color: root.roomStyle.trim; border.width: 2 }
-            Rectangle { x: 14; y: 4; width: 16; height: 2; radius: 1; color: root.roomStyle.trim; opacity: 0.7 }
-        }
-        Item {
-            visible: Boolean(root.pet?.room?.placed && root.pet.room.placed.indexOf("shelf") >= 0)
-            x: parent.width - 122; y: 42; width: 50; height: 22
-            Rectangle { x: 0; y: 3; width: 50; height: 4; color: root.roomStyle.trim }
-            Rectangle { x: 3; y: 7; width: 3; height: 15; color: root.roomStyle.trim }
-            Rectangle { x: 44; y: 7; width: 3; height: 15; color: root.roomStyle.trim }
-            Rectangle { x: 9; y: 8; width: 5; height: 10; color: "#c88959" }
-            Rectangle { x: 17; y: 8; width: 5; height: 10; color: "#7182a3" }
-            Rectangle { x: 25; y: 8; width: 5; height: 10; color: "#b86f65" }
-            Rectangle { x: 33; y: 10; width: 5; height: 8; color: "#6c9655" }
-        }
-        Item {
-            visible: Boolean(root.pet?.room?.placed && root.pet.room.placed.indexOf("stool") >= 0)
-            x: parent.width - 96; y: parent.height - 52; width: 26; height: 18
-            Rectangle { x: 0; y: 0; width: 26; height: 6; radius: 2; color: "#9c6b4e" }
-            Rectangle { x: 4; y: 6; width: 4; height: 12; color: "#76503f" }
-            Rectangle { x: 18; y: 6; width: 4; height: 12; color: "#76503f" }
         }
 
         // Grounded floor shadow beneath the pet
@@ -1114,7 +1090,7 @@ Column {
                     bordered: true; focusable: true
                     selected: active
                     horizontalPadding: Style.spacing.sm
-                    enabled: root.pet !== null && !root.service?.busy && (owned || (root.pet?.inventory?.buttons || 0) >= itemInfo.price)
+                    enabled: root.pet !== null && !root.service?.busy && (owned || root.totalButtons >= itemInfo.price)
                     opacity: enabled ? 1.0 : 0.45
                     foreground: root.contentForeground; accent: root.contentAccent
                     onClicked: root.service.care([owned ? "select" : "buy", modelData.id])

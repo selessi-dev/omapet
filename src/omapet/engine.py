@@ -377,7 +377,7 @@ def act(p, action, now, item=None):
         p.awake_until = now + 2 * HOUR
         p.sleeping = False
 
-    if wish_answered and award_daily_button(p, events, now):
+    if (wish_answered or action in ("play", "fetch", "treat", "train")) and award_daily_button(p, events, now):
         messages[action] += " A bright little button turned up too!"
 
     clamp(p)

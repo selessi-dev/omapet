@@ -9,7 +9,7 @@ import tempfile
 import uuid
 from .appearance import inherit_appearance
 from .engine import BREEDING_COOLDOWN, act, advance, advance_house_bonds, best_breeding_pair, boost_house_pair_bonds
-from .model import HOUSES, MAX_HOUSE_SIZE, Pet, SPECIES
+from .model import HOUSES, MAX_HOUSE_SIZE, Pet, SPECIES, TOYS
 
 MAX_ROSTER = MAX_HOUSE_SIZE
 SPECIES_EGG_COST = 10
@@ -369,6 +369,12 @@ class Store:
                     message = (f"The whole {HOUSES[selected_house_id]['label']} family is out for a stroll!"
                                if new_fam else f"{selected_pet.name} is strolling solo.")
                 if action:
+                    if (action == "buy" and item in TOYS and item not in selected_pet.inventory["items"]
+                            and now >= selected_pet.cooldowns.get("buy", 0)):
+                        price = TOYS[item]["price"]
+                        shortfall = price - selected_pet.inventory["buttons"]
+                        if shortfall > 0 and _spend_buttons([p for p in pets if p is not selected_pet], None, shortfall):
+                            selected_pet.inventory["buttons"] += shortfall
                     new_events, message = act(selected_pet, action, now, item)
                     events[selected_pet.id].extend(new_events)
                     if action in ("pet", "play", "fetch", "treat", "walk"):
