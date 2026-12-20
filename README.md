@@ -40,7 +40,7 @@ Your persistent save lives at `$XDG_STATE_HOME/omapet/pet.sqlite3` (default `~/.
 - **Runtime:** Python 3.10+ standard library with SQLite (zero `pip` dependencies) and Omarchy 4.6+ (`omarchy` CLI + Quickshell).
 - **Desktop roaming:** Uses `hyprctl` and `loginctl` (read-only) while roaming is enabled to respect fullscreen, screen lock, idle state, and active monitor bounds.
 - **Optional notifications:** Uses `notify-send` if installed and enabled in the popup header.
-- **No elevated privileges or network access:** No `sudo` or `pkexec` is required, and Omapet never makes network requests.
+- **Permissions & network:** Runs entirely as your regular user with no elevated privileges and zero network requests.
 
 ## Controls & Shortcuts
 

@@ -109,6 +109,24 @@ class BackupTests(unittest.TestCase):
             # temp file cleaned up: only db + backup remain
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["b.sqlite3", "pet.sqlite3"])
 
+    def test_backup_never_overwrites_concurrently_created_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = make_store(tmp)
+            dest = Path(tmp) / "race.sqlite3"
+            orig_connect = s.connect
+            class RacingConnection:
+                def __init__(self, cm): self._cm = cm; self._db = None
+                def __enter__(self): self._db = self._cm.__enter__(); return self
+                def __exit__(self, *a): return self._cm.__exit__(*a)
+                def backup(self, target):
+                    self._db.backup(target)
+                    dest.write_bytes(b"preexisting-file")
+            s.connect = lambda: RacingConnection(orig_connect())
+            with self.assertRaises(FileExistsError):
+                s.backup(dest)
+            self.assertEqual(dest.read_bytes(), b"preexisting-file")
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["pet.sqlite3", "race.sqlite3"])
+
 class ReleasePolishTests(unittest.TestCase):
     def test_toy_purchase_pools_household_buttons(self):
         with tempfile.TemporaryDirectory() as tmp:

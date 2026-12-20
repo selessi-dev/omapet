@@ -460,14 +460,17 @@ class Store:
             raise ValueError(f"Backup directory does not exist: {destination.parent}")
         fd, temporary = tempfile.mkstemp(prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent)
         os.close(fd)
+        temp_path = Path(temporary)
         try:
             with self.connect() as source, closing(sqlite3.connect(temporary)) as target:
                 source.backup(target)
                 target.commit()
-            Path(temporary).replace(destination)
-        except BaseException:
-            Path(temporary).unlink(missing_ok=True)
-            raise
+            try:
+                os.link(temp_path, destination)
+            except FileExistsError as exc:
+                raise FileExistsError(f"Backup already exists: {destination}") from exc
+        finally:
+            temp_path.unlink(missing_ok=True)
         return destination
 
     def history(self, pet_id):
