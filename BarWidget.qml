@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Services.Mpris
 import qs.Ui as Ui
 import qs.Commons
 import qs.Commons as Commons
@@ -9,8 +10,13 @@ Ui.BarWidget {
     readonly property var petService: bar?.shell?.serviceFor(moduleName) ?? null
     readonly property var pet: petService ? petService.pet : null
     readonly property var desktopContext: petService ? petService.desktopContext : null
-    readonly property var mediaService: bar?.shell?.firstPartyServiceFor("omarchy.media") ?? null
-    readonly property bool musicPlaying: Boolean(mediaService?.activePlayer?.isPlaying)
+    readonly property bool musicPlaying: {
+        const list = Mpris.players ? Mpris.players.values : []
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].isPlaying) return true
+        }
+        return false
+    }
     property bool opened: false
     property bool popoutSwitchClosing: false
     implicitWidth: Style.space(46)
