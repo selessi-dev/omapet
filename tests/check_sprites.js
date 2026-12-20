@@ -85,7 +85,7 @@ for (const detailed of [false, true]) {
     for (const mood of moods) {
         for (const trick of (mood === "trick" ? tricks : [""])) {
             for (let frame = 0; frame < 12; frame++) {
-                for (const toy of ["ball", "rope", "bell"]) {
+                for (const toy of Object.keys(toys.toys)) {
                     for (const [color, x, y, width, height] of props.rectangles(mood, frame, true, detailed, "#f7efe0", "#dca45c", toy, trick)) {
                         assert.match(color, /^#[0-9a-f]{6}$/)
                         assert(x >= 0 && y >= 0 && x + width <= size && y + height <= size,
@@ -109,6 +109,9 @@ for (const mood of moods) {
 for (const [id, price] of [["ball", 0], ["rope", 2], ["bell", 3], ["feather", 2], ["squeaky", 3], ["yarn", 4]]) {
     assert.equal(toys.infoFor(id).price, price)
     assert.equal(typeof toys.infoFor(id).label, "string")
+    if (id !== "ball")
+        assert.notDeepEqual(props.rectangles("play", 0, true, false, "", "", id),
+            props.rectangles("play", 0, true, false, "", "", "ball"), `${id} has its own prop`)
 }
 
 function colorDistance(a, b) {

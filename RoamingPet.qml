@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import "assets/Props.js" as Props
 
 Item {
     id: root
@@ -288,7 +289,7 @@ Item {
                 }
             }
 
-            // Floor prop: tossed toy (ball / rope / bell) or dropped biscuit treat
+            // Floor prop: tossed toy or dropped biscuit treat
             Item {
                 id: floorProp
                 visible: surface.visible && surface.propKind !== ""
@@ -337,6 +338,22 @@ Item {
                     color: "#f2cf5d"
                     border.width: 2; border.color: "#5c4318"
                     Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 8; width: 4; height: 4; radius: 2; color: "#5c4318" }
+                }
+
+                Canvas {
+                    anchors.centerIn: parent
+                    width: 18; height: 18
+                    readonly property var pixels: Props.miniatures[surface.propKind] || []
+                    visible: pixels.length > 0
+                    onPixelsChanged: requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        for (const [color, x, y, w, h] of pixels) {
+                            ctx.fillStyle = color
+                            ctx.fillRect(x * 3, y * 3, w * 3, h * 3)
+                        }
+                    }
                 }
 
                 // Cozy Biscuit Treat

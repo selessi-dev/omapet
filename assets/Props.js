@@ -2,6 +2,28 @@
 // Every prop stays strictly within [0, grid) and uses contrasting, theme-friendly colors.
 .pragma library
 
+// Six-pixel miniatures shared by the pet sprites and desktop toss surface.
+// Feather: mint plume on a wooden wand. Plush: Biscuit's classic coat.
+// Yarn: rose heart colors, with a loose strand trailing to the right.
+var miniatures = {
+    feather: [
+        ["#7fc4b7", 4, 0, 2, 2], ["#5a9c91", 3, 1, 2, 2],
+        ["#d8f3ee", 4, 1, 1, 1], ["#7fc4b7", 2, 2, 2, 2],
+        ["#a86e42", 1, 4, 2, 1], ["#a86e42", 0, 5, 2, 1]
+    ],
+    squeaky: [
+        ["#8a532c", 0, 0, 2, 2], ["#8a532c", 4, 0, 2, 2],
+        ["#c6874b", 0, 2, 6, 2], ["#e2aa6f", 1, 1, 4, 4],
+        ["#241b1c", 1, 2, 1, 1], ["#241b1c", 4, 2, 1, 1],
+        ["#f7efe0", 2, 3, 2, 1], ["#8a532c", 2, 4, 2, 1]
+    ],
+    yarn: [
+        ["#e86d8a", 1, 0, 3, 5], ["#e86d8a", 0, 1, 5, 3],
+        ["#ffd5df", 1, 1, 2, 1], ["#f492a8", 0, 2, 2, 1],
+        ["#f492a8", 2, 3, 2, 1], ["#e86d8a", 4, 4, 2, 1]
+    ]
+}
+
 function rectangles(mood, frame, dog, detailed, marking, fur, toy, trick) {
     const grid = detailed ? 24 : 16
     const f = ((frame % 12) + 12) % 12
@@ -112,6 +134,11 @@ function rectangles(mood, frame, dog, detailed, marking, fur, toy, trick) {
             add("#d9ab3f", bx, by + 1, 3, 2)
             add("#f7df81", bx + 1, by, 1, 2)
             add("#7a5c3e", bx + 1, by + 3, 1, 1)
+        } else if (miniatures[activeToy]) {
+            const x = mood === "fetch" ? [0, Math.floor(grid / 2) - 3, grid - 6][f % 3] : f % 2
+            const y = grid - 6 - (mood === "fetch" && f % 3 === 1 ? 2 : 0)
+            for (const [color, dx, dy, width, height] of miniatures[activeToy])
+                add(color, x + dx, y + dy, width, height)
         } else {
             // Shaded round tennis/play ball bouncing cleanly in front of Biscuit!
             const bx = mood === "fetch" ? [0, 3, 1][f % 3] : (f % 2 ? 0 : 1)

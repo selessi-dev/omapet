@@ -1090,9 +1090,9 @@ Column {
                     { id: "ball",    icon: "󰔇" },
                     { id: "rope",    icon: "󱋿" },
                     { id: "bell",    icon: "󰂚" },
-                    { id: "feather", icon: "🪶" },
-                    { id: "squeaky", icon: "🧸" },
-                    { id: "yarn",    icon: "🧶" }
+                    { id: "feather", icon: "󰛓" },
+                    { id: "squeaky", icon: "󱣻" },
+                    { id: "yarn",    icon: "󰦴" }
                 ]
                 Ui.Button {
                     required property var modelData
